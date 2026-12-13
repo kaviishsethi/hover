@@ -8,7 +8,6 @@
 
 <p align="center">Chrome extension (Manifest V3) · CoinGecko API · Solana · Built for the Consumer Apps track of <i>Long Tail: a CoinGecko API Hackathon on Solana</i></p>
 
-> The repository folder is named `hover`, which was the working name before **Readout**.
 
 ---
 
