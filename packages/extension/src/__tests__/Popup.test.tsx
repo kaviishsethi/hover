@@ -12,7 +12,7 @@ function backend(healthy: boolean[]) {
     switch (request.type) {
       case "GET_SETTINGS": return { ok: true, data: settings };
       case "SET_SETTINGS": return { ok: true, data: settings = { ...settings, ...request.settings } };
-      case "HEALTH_CHECK": return healthy.shift() ? { ok: true, data: { ok: true } } : { ok: false, error: "Could not reach the Readout proxy." };
+      case "HEALTH_CHECK": return healthy.shift() ? { ok: true, data: { ok: true } } : { ok: false, error: "Could not reach the Hover proxy." };
       default: return { ok: false, error: "unexpected" };
     }
   });
@@ -51,9 +51,9 @@ it("shows proxy health and retries when offline", async () => {
 
 it("saves and resets a custom proxy URL", async () => {
   const send = await renderPopup([true, true, true]);
-  fireEvent.change(screen.getByLabelText("Proxy URL"), { target: { value: "https://readout.example.com" } });
+  fireEvent.change(screen.getByLabelText("Proxy URL"), { target: { value: "https://hover.example.com" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  expect(send).toHaveBeenCalledWith({ type: "SET_SETTINGS", settings: { proxyUrl: "https://readout.example.com" } });
+  expect(send).toHaveBeenCalledWith({ type: "SET_SETTINGS", settings: { proxyUrl: "https://hover.example.com" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reset" })));
   expect(send).toHaveBeenLastCalledWith({ type: "HEALTH_CHECK" });
   expect((screen.getByLabelText("Proxy URL") as HTMLInputElement).value).toBe("http://localhost:8787");

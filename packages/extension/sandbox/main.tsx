@@ -4,10 +4,10 @@
  */
 import "../src/content/wallet-bridge";
 import type { TokenCardData } from "@app/shared";
-import { mountReadout } from "../src/content/mount";
-import type { ReadoutServices } from "../src/content/services";
+import { mountHover } from "../src/content/mount";
+import type { HoverServices } from "../src/content/services";
 import { connectWallet, detectWallets, signAndSendSwap } from "../src/content/wallet-client";
-import { lookupFixture, quoteFixture } from "../src/fixtures";
+import { cutFixture, lookupFixture, quoteFixture } from "../src/fixtures";
 import type { BackgroundRequest, BackgroundResponse } from "../src/shared/messages";
 
 const PROXY = "http://localhost:8787";
@@ -34,7 +34,7 @@ async function proxyFetch<T>(path: string, init?: RequestInit): Promise<Backgrou
     const data = await response.json().catch(() => null);
     return response.ok && data ? { ok: true, data } : { ok: false, error: data?.message ?? "Proxy request failed.", status: response.status };
   } catch {
-    return { ok: false, error: "Could not reach the Readout proxy. Run npm run dev:proxy." };
+    return { ok: false, error: "Could not reach the Hover proxy. Run npm run dev:proxy." };
   }
 }
 
@@ -45,6 +45,7 @@ const liveSend = (async (request: BackgroundRequest) => {
   switch (request.type) {
     case "GET_SETTINGS": return { ok: true, data: settings };
     case "LOOKUP": return proxyFetch(`/api/lookup?${query({ kind: request.kind, q: request.q, currency: "usd", postAddress: request.postAddress })}`);
+    case "CUT": return proxyFetch(`/api/cut?${query({ mint: request.mint, currency: request.currency ?? "usd" })}`);
     case "SWAP_QUOTE": return proxyFetch(`/api/swap/quote?${query({ ...request.request })}`);
     case "SWAP_BUILD": return proxyFetch("/api/swap/build", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request.request),
@@ -52,7 +53,7 @@ const liveSend = (async (request: BackgroundRequest) => {
     case "HEALTH_CHECK": return proxyFetch("/api/health");
     default: return { ok: false, error: "Not available in the sandbox." };
   }
-}) as ReadoutServices["send"];
+}) as HoverServices["send"];
 
 let lastLookup: TokenCardData | null = null;
 const offlineSend = (async (request: BackgroundRequest) => {
@@ -62,6 +63,10 @@ const offlineSend = (async (request: BackgroundRequest) => {
       await delay(450);
       lastLookup = lookupFixture(request.kind, request.q, request.postAddress);
       return lastLookup ? { ok: true, data: lastLookup } : { ok: false, error: "Token not found", status: 404 };
+    }
+    case "CUT": {
+      await delay(250);
+      return { ok: true, data: cutFixture(request.mint) };
     }
     case "SWAP_QUOTE": {
       await delay(300);
@@ -75,11 +80,11 @@ const offlineSend = (async (request: BackgroundRequest) => {
     }
     default: return { ok: false, error: "Not available offline." };
   }
-}) as ReadoutServices["send"];
+}) as HoverServices["send"];
 
 const simulatedWallet = { id: "simulated", name: "Demo Wallet", kind: "standard" as const };
 
-function services(): ReadoutServices {
+function services(): HoverServices {
   if (choice.source === "live") return { send: liveSend, detectWallets, connectWallet, signAndSendSwap };
   return {
     send: offlineSend,
@@ -89,7 +94,7 @@ function services(): ReadoutServices {
   };
 }
 
-let readout = mountReadout({ services: services() });
+let hover = mountHover({ services: services() });
 
 function apply() {
   document.body.style.backgroundColor = themes[choice.theme];
@@ -111,8 +116,8 @@ document.addEventListener("click", event => {
   (choice as Record<string, string>)[key] = button.value;
   apply();
   if (key !== "theme") {
-    readout.destroy();
-    readout = mountReadout({ services: services() });
+    hover.destroy();
+    hover = mountHover({ services: services() });
   }
 });
 

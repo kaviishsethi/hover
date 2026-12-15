@@ -11,6 +11,7 @@ const app = createApp<{ Bindings: HttpBindings }>(
     COINGECKO_API_KEY: process.env.COINGECKO_API_KEY,
     COINGECKO_API_TIER: process.env.COINGECKO_API_TIER,
     SOLANA_RPC_URL: process.env.SOLANA_RPC_URL,
+    HELIUS_API_KEY: process.env.HELIUS_API_KEY,
   }),
   env => {
     const forwarded = env?.incoming?.headers["x-forwarded-for"];

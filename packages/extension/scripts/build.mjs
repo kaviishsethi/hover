@@ -27,7 +27,7 @@ for (const [name, path, format] of [
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     build: {
       ...common,
-      lib: { entry: resolve(root, "src", path), name: "Readout", formats: [format], fileName: () => `${name}.js` },
+      lib: { entry: resolve(root, "src", path), name: "Hover", formats: [format], fileName: () => `${name}.js` },
       rolldownOptions: { output: { codeSplitting: false } },
     },
   });

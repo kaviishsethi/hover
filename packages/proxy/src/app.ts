@@ -6,6 +6,7 @@ import { Cache } from "./cache.js";
 import { actionHeaders, registerActions } from "./routes/actions.js";
 import { CoinGeckoClient } from "./services/coingecko.js";
 import { JupiterClient } from "./services/jupiter.js";
+import { CutService } from "./services/pumpfun.js";
 import { LookupNotFound, Resolver } from "./services/resolver.js";
 import { SOL, SolanaClient, USDC } from "./services/solana.js";
 
@@ -13,6 +14,7 @@ export interface RuntimeConfig {
   COINGECKO_API_KEY?: string;
   COINGECKO_API_TIER?: string;
   SOLANA_RPC_URL?: string;
+  HELIUS_API_KEY?: string;
   PORT?: string;
 }
 
@@ -36,17 +38,23 @@ export function createApp<E extends { Bindings: object } = { Bindings: RuntimeCo
   getClientIp?: (env: E["Bindings"]) => string | undefined,
 ) {
   const app = new Hono<E>();
-  const serviceCache = new Cache<{ resolver: Resolver; jupiter: JupiterClient }>(4);
+  const serviceCache = new Cache<{ resolver: Resolver; jupiter: JupiterClient; cut: CutService }>(4);
   const buckets = new Cache<{ tokens: number; time: number }>(5000);
 
   function services(env: E["Bindings"]) {
     const config = configFn(env);
-    const key = JSON.stringify([config.COINGECKO_API_KEY, config.COINGECKO_API_TIER, config.SOLANA_RPC_URL]);
+    const key = JSON.stringify([
+      config.COINGECKO_API_KEY, config.COINGECKO_API_TIER, config.SOLANA_RPC_URL, config.HELIUS_API_KEY,
+    ]);
     const cached = serviceCache.get(key);
     if (cached) return cached;
     const cg = new CoinGeckoClient(config.COINGECKO_API_KEY, config.COINGECKO_API_TIER === "demo" ? "demo" : "pro");
-    const solana = new SolanaClient(config.SOLANA_RPC_URL || undefined);
-    const result = { resolver: new Resolver(cg, solana), jupiter: new JupiterClient(cg, solana) };
+    const solana = new SolanaClient(config.SOLANA_RPC_URL || undefined, config.HELIUS_API_KEY || undefined);
+    const result = {
+      resolver: new Resolver(cg, solana),
+      jupiter: new JupiterClient(cg, solana),
+      cut: new CutService(cg, solana),
+    };
     serviceCache.set(key, result, Infinity);
     return result;
   }
@@ -94,6 +102,15 @@ export function createApp<E extends { Bindings: object } = { Bindings: RuntimeCo
       return c.json({ message: "Invalid lookup query" }, 400);
     }
     return c.json(await services(c.env).resolver.resolveLookup({ kind, q, currency: currency as CurrencyCode, postAddress }));
+  });
+
+  app.get("/api/cut", async c => {
+    const mint = c.req.query("mint");
+    const currency = c.req.query("currency") ?? "usd";
+    if (!mint || !isValidSolanaAddress(mint) || !SUPPORTED_CURRENCIES.some(({ code }) => code === currency)) {
+      return c.json({ message: "Invalid cut query" }, 400);
+    }
+    return c.json(await services(c.env).cut.getCut(mint, currency as CurrencyCode));
   });
 
   app.get("/api/swap/quote", async c => {

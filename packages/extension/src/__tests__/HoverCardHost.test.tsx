@@ -4,10 +4,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { TokenCardData } from "@app/shared";
 import { HoverCardHost } from "../content/HoverCardHost";
 import type { HoverCardHostProps, HoverCardState } from "../content/HoverCardHost";
-import type { ReadoutServices } from "../content/services";
+import type { HoverServices } from "../content/services";
 import type { BackgroundRequest, WalletInfo } from "../shared/messages";
 import {
-  BONK, FAKE_BONK, bonkByAddress, bonkCopycat, bonkCopycatByAddress, bonkEstablished, catAmbiguous, eth, quoteFixture,
+  BONK, BUILDER_MINT, FAKE_BONK, FARMER_MINT, GHOST_MINT,
+  bonkByAddress, bonkCopycat, bonkCopycatByAddress, bonkEstablished, builderToken,
+  catAmbiguous, cutFixture, eth, farmerToken, ghostToken, quoteFixture,
 } from "../fixtures";
 
 afterEach(() => {
@@ -19,12 +21,13 @@ const phantom: WalletInfo = { id: "standard:Phantom", name: "Phantom", kind: "st
 
 function services(wallets: WalletInfo[] = []) {
   const send = vi.fn(async (request: BackgroundRequest) => {
+    if (request.type === "CUT") return { ok: true, data: cutFixture(request.mint) };
     if (request.type === "SWAP_QUOTE") return { ok: true, data: quoteFixture(request.request.outputMint, request.request.inputAsset ?? "USDC") };
     if (request.type === "SWAP_BUILD") return { ok: true, data: { swapTransaction: "dHg=", lastValidBlockHeight: 1, quote: quoteFixture(BONK, "USDC") } };
     return { ok: false, error: "unexpected" };
   });
   return {
-    send: send as unknown as ReadoutServices["send"],
+    send: send as unknown as HoverServices["send"],
     sendMock: send,
     detectWallets: vi.fn(async () => wallets),
     connectWallet: vi.fn(async () => ({ publicKey: "UserKey111", walletName: "Phantom" })),
@@ -58,7 +61,7 @@ function expectAttribution() {
   const link = screen.getByRole("link", { name: "Data by CoinGecko API" });
   expect(link.getAttribute("href")).toBe("https://www.coingecko.com");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-  expect(screen.getByText("Readout")).toBeTruthy();
+  expect(screen.getByText("Hover")).toBeTruthy();
 }
 
 it("shows the verdict first, then price, lookalike count and one action for an established token", () => {
@@ -158,9 +161,9 @@ it("shows a skeleton while loading and plain recovery on error", () => {
   expect(screen.getByText("Checking token…")).toBeTruthy();
   expectAttribution();
 
-  rerender({ state: { status: "error", error: "Could not reach the Readout proxy." } });
+  rerender({ state: { status: "error", error: "Could not reach the Hover proxy." } });
   expect(screen.getByRole("heading", { name: "Couldn't check $BONK" })).toBeTruthy();
-  expect(screen.getByText("Could not reach the Readout proxy.")).toBeTruthy();
+  expect(screen.getByText("Could not reach the Hover proxy.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(props.onRetry).toHaveBeenCalled();
   expectAttribution();
@@ -194,4 +197,40 @@ it("anchors the enter transform at the trigger and flips above near the bottom e
   expect(card.dataset.placement).toBe("above");
   expect(card.style.transformOrigin).toBe("bottom right");
   expect(card.style.left).toBe(`${1000 - 328 - 12}px`);
+});
+
+it("renders The Cut with a verdict chip, est. summary, and breakdown for pump.fun coins, and hides it otherwise", async () => {
+  // Non-pump.fun token (BONK) hides The Cut once resolved.
+  const { rerender } = renderCard(ready(bonkEstablished));
+  await act(async () => {});
+  expect(screen.queryByText(/The Cut/)).toBeNull();
+
+  // Pump.fun Farmer renders chip, summary with est., and expandable breakdown with links.
+  rerender({
+    state: ready(farmerToken),
+    target: { element: document.createElement("a"), kind: "address", query: FARMER_MINT },
+  });
+  await act(async () => {});
+  expect(screen.getByText("The Cut · pump.fun")).toBeTruthy();
+  expect(screen.getByText("Farmer")).toBeTruthy();
+  expect(screen.getByText(/est\. in fees/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Breakdown" }));
+  expect(screen.getByText("This coin fees (est.)")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Dev wallet" }).getAttribute("href")).toContain("solscan.io/account/");
+  expect(screen.getByRole("link", { name: "Curve" }).getAttribute("href")).toContain("solscan.io/account/");
+
+  // Pump.fun Builder and Ghost verdicts render cleanly.
+  rerender({
+    state: ready(builderToken),
+    target: { element: document.createElement("a"), kind: "address", query: BUILDER_MINT },
+  });
+  await act(async () => {});
+  expect(screen.getByText("Builder")).toBeTruthy();
+
+  rerender({
+    state: ready(ghostToken),
+    target: { element: document.createElement("a"), kind: "address", query: GHOST_MINT },
+  });
+  await act(async () => {});
+  expect(screen.getByText("Ghost")).toBeTruthy();
 });

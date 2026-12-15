@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <title>Readout v2: readout tile</title>
+  <title>Hover v2: hover tile</title>
   <rect x="2" y="2" width="28" height="28" rx="6" fill="#0F8F6B"/>
   <path fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M12 8H8V24H12M20 8H24V24H20"/>
   <circle cx="16" cy="16" r="4" fill="#FFDB7D"/>

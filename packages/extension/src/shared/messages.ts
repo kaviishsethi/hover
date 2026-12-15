@@ -1,5 +1,5 @@
 import type {
-  CurrencyCode, SwapBuildRequest, SwapBuildResponse, SwapQuoteRequest, SwapQuoteResponse, TokenCardData,
+  CurrencyCode, CutData, SwapBuildRequest, SwapBuildResponse, SwapQuoteRequest, SwapQuoteResponse, TokenCardData,
 } from "@app/shared";
 
 export interface ExtensionSettings {
@@ -10,6 +10,7 @@ export interface ExtensionSettings {
 
 export type BackgroundRequest =
   | { type: "LOOKUP"; kind: "cashtag" | "address"; q: string; currency?: CurrencyCode; postAddress?: string }
+  | { type: "CUT"; mint: string; currency?: CurrencyCode }
   | { type: "SWAP_QUOTE"; request: SwapQuoteRequest }
   | { type: "SWAP_BUILD"; request: SwapBuildRequest }
   | { type: "HEALTH_CHECK" }
@@ -18,6 +19,7 @@ export type BackgroundRequest =
 
 export interface BackgroundData {
   LOOKUP: TokenCardData;
+  CUT: CutData;
   SWAP_QUOTE: SwapQuoteResponse;
   SWAP_BUILD: SwapBuildResponse;
   HEALTH_CHECK: { ok: true };
@@ -36,8 +38,8 @@ export interface WalletInfo {
 
 export async function sendBackground<T extends BackgroundRequest>(request: T): Promise<BackgroundResponse<BackgroundData[T["type"]]>> {
   try {
-    return await chrome.runtime.sendMessage(request) ?? { ok: false, error: "Readout did not respond." };
+    return await chrome.runtime.sendMessage(request) ?? { ok: false, error: "Hover did not respond." };
   } catch {
-    return { ok: false, error: "Readout is unavailable. Reload and try again." };
+    return { ok: false, error: "Hover is unavailable. Reload and try again." };
   }
 }

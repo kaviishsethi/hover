@@ -4,25 +4,25 @@ import { observeTimeline } from "./detector";
 import type { HoverTarget } from "./detector";
 import { HoverCardHost } from "./HoverCardHost";
 import type { HoverCardState } from "./HoverCardHost";
-import type { ReadoutServices } from "./services";
+import type { HoverServices } from "./services";
 import { observeXTheme } from "./theme";
 import type { XTheme } from "./theme";
 import styles from "./hover.css?inline";
 
-export const HOST_ID = "readout-hover-root";
+export const HOST_ID = "hover-card-root";
 const EXIT_MS = 150;
 const DEFAULT_PROXY = "http://localhost:8787";
 
 type Lookup = Omit<Extract<BackgroundRequest, { type: "LOOKUP" }>, "type">;
 
 export interface MountOptions {
-  services: ReadoutServices;
+  services: HoverServices;
   /** Reports later settings changes; returns an unsubscribe function. */
   watchSettings?: (onChange: (settings: Partial<ExtensionSettings> | undefined) => void) => () => void;
 }
 
 /** Wires the timeline detector, X theme and lookups to one hover card in an open shadow root. */
-export function mountReadout({ services, watchSettings }: MountOptions) {
+export function mountHover({ services, watchSettings }: MountOptions) {
   const host = document.createElement("div");
   host.id = HOST_ID;
   // Open so assistive tech and browser tests can inspect the card; styles stay isolated either way.

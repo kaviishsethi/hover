@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SwapInputAsset, SwapQuoteResponse, TokenCardData } from "@app/shared";
 import type { WalletInfo } from "../shared/messages";
-import type { ReadoutServices } from "./services";
+import type { HoverServices } from "./services";
 import { ArrowIcon, ExternalIcon, formatAmount, useCopy } from "./ui";
 
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -22,7 +22,7 @@ export interface SwapPanelProps {
   outputMint: string;
   symbol: string;
   proxyUrl: string;
-  services: ReadoutServices;
+  services: HoverServices;
   onInspectAddress: (address: string) => void;
   onCancel: () => void;
 }

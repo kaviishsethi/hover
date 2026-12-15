@@ -1,6 +1,6 @@
 import type { WalletInfo } from "../shared/messages";
 
-export const WALLET_CHANNEL = "readout-wallet-v1";
+export const WALLET_CHANNEL = "hover-wallet-v1";
 export type WalletRequest =
   | { type: "DETECT_WALLETS" }
   | { type: "CONNECT_WALLET"; walletId: string }

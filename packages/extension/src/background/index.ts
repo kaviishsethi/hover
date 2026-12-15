@@ -1,5 +1,5 @@
 import { SUPPORTED_CURRENCIES } from "@app/shared";
-import type { TokenCardData } from "@app/shared";
+import type { CutData, TokenCardData } from "@app/shared";
 import type { BackgroundRequest, BackgroundResponse, ExtensionSettings } from "../shared/messages";
 
 function proxyUrl(value: unknown): string | undefined {
@@ -46,6 +46,8 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
 
 const cache = new Map<string, { data: TokenCardData; expires: number }>();
 const pending = new Map<string, Promise<BackgroundResponse<TokenCardData>>>();
+const cutCache = new Map<string, { data: CutData; expires: number }>();
+const cutPending = new Map<string, Promise<BackgroundResponse<CutData>>>();
 
 async function fetchProxy<T>(url: URL, init?: RequestInit): Promise<BackgroundResponse<T>> {
   try {
@@ -55,7 +57,7 @@ async function fetchProxy<T>(url: URL, init?: RequestInit): Promise<BackgroundRe
     if (!data) return { ok: false, error: "The proxy returned an invalid response.", status: response.status };
     return { ok: true, data };
   } catch {
-    return { ok: false, error: "Could not reach the Readout proxy." };
+    return { ok: false, error: "Could not reach the Hover proxy." };
   }
 }
 
@@ -75,6 +77,25 @@ function lookup(url: URL): Promise<BackgroundResponse<TokenCardData>> {
     return result;
   }).finally(() => pending.delete(key));
   pending.set(key, request);
+  return request;
+}
+
+function cutLookup(url: URL): Promise<BackgroundResponse<CutData>> {
+  const key = url.href;
+  const now = Date.now();
+  const hit = cutCache.get(key);
+  if (hit && hit.expires > now) return Promise.resolve({ ok: true, data: hit.data });
+  cutCache.delete(key);
+  const active = cutPending.get(key);
+  if (active) return active;
+  const request = fetchProxy<CutData>(url).then(result => {
+    if (result.ok) {
+      if (cutCache.size >= 256) cutCache.delete(cutCache.keys().next().value!);
+      cutCache.set(key, { data: result.data, expires: Date.now() + (result.data.isPumpFun ? 120_000 : 300_000) });
+    }
+    return result;
+  }).finally(() => cutPending.delete(key));
+  cutPending.set(key, request);
   return request;
 }
 
@@ -108,6 +129,13 @@ async function handle(message: BackgroundRequest): Promise<BackgroundResponse<un
       }).toString();
       return lookup(url);
     }
+    case "CUT": {
+      const url = new URL("/api/cut", settings.proxyUrl);
+      url.search = new URLSearchParams({
+        mint: message.mint, currency: message.currency ?? settings.currency,
+      }).toString();
+      return cutLookup(url);
+    }
     case "SWAP_QUOTE": {
       const url = new URL("/api/swap/quote", settings.proxyUrl);
       for (const [key, value] of Object.entries(message.request)) {
@@ -124,11 +152,11 @@ async function handle(message: BackgroundRequest): Promise<BackgroundResponse<un
     case "HEALTH_CHECK":
       return fetchProxy(new URL("/api/health", settings.proxyUrl));
     default:
-      return { ok: false, error: "Unknown Readout request." };
+      return { ok: false, error: "Unknown Hover request." };
   }
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
-  handle(message).then(respond, () => respond({ ok: false, error: "Readout could not process the request." }));
+  handle(message).then(respond, () => respond({ ok: false, error: "Hover could not process the request." }));
   return true;
 });

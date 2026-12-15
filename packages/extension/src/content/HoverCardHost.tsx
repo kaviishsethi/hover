@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { COINGECKO_ATTRIBUTION, formatCurrency, formatPercent, truncateAddress } from "@app/shared";
-import type { AlternateToken, FactStatus, PlainFact, TokenCardData, VerdictKind } from "@app/shared";
-import { ReadoutMark } from "../shared/ReadoutMark";
+import type { AlternateToken, CutData, FactStatus, PlainFact, TokenCardData, VerdictKind } from "@app/shared";
+import { HoverMark } from "../shared/HoverMark";
 import type { HoverTarget } from "./detector";
 import { extensionServices } from "./services";
-import type { ReadoutServices } from "./services";
+import type { HoverServices } from "./services";
 import { SwapPanel } from "./SwapPanel";
 import type { XTheme } from "./theme";
 import { ArrowIcon, BackIcon, ChevronIcon, CloseIcon, ExternalIcon, TokenAvatar, useCopy } from "./ui";
@@ -24,7 +24,7 @@ export interface HoverCardHostProps {
   canGoBack?: boolean;
   /** True while the exit transition plays, just before unmount. */
   closing?: boolean;
-  services?: ReadoutServices;
+  services?: HoverServices;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
   onInspectAddress: (address: string, label?: string) => void;
@@ -67,7 +67,7 @@ export function HoverCardHost(props: HoverCardHostProps) {
     <aside
       className="card"
       role="dialog"
-      aria-label={`Readout: ${label}`}
+      aria-label={`Hover: ${label}`}
       aria-busy={state.status === "loading"}
       data-theme={theme}
       data-placement={placement}
@@ -105,7 +105,7 @@ export function HoverCardHost(props: HoverCardHostProps) {
       </div>
       <footer className="footer">
         <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">{COINGECKO_ATTRIBUTION}</a>
-        <span className="brand"><ReadoutMark size={14} />Readout</span>
+        <span className="brand"><HoverMark size={14} />Hover</span>
       </footer>
     </aside>
   );
@@ -162,6 +162,7 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     {token && <TokenRow data={data} />}
     {data.kind === "ambiguous" && <AlternateList data={data} alternates={copycat.alternates.slice(0, 4)} onInspect={onInspectAddress} />}
     <CopycatStrip data={data} onInspect={onInspectAddress} />
+    {solanaToken && <TheCut mint={solanaToken} currency={data.currency} services={services} />}
     {token && <Facts data={data} />}
     {solanaToken && token && (
       <div className="section action" ref={actionRef}>
@@ -259,7 +260,7 @@ function CopycatStrip({ data, onInspect }: { data: TokenCardData; onInspect: (ad
     ? `${count} Solana lookalike${count === 1 ? "" : "s"} use${count === 1 ? "s" : ""} $${symbol}`
     : `${count} other token${count === 1 ? "" : "s"} use${count === 1 ? "s" : ""} $${symbol}`;
   const rank = token?.coingeckoRank ? ` · CoinGecko #${token.coingeckoRank}` : "";
-  const listId = `readout-alternates-${symbol}`;
+  const listId = `hover-alternates-${symbol}`;
   return (
     <div className="section">
       {copycat.alternates.length ? (
@@ -268,6 +269,148 @@ function CopycatStrip({ data, onInspect }: { data: TokenCardData; onInspect: (ad
         </button>
       ) : <p className="matches static num">{text}{rank}</p>}
       {open && <AlternateList id={listId} data={data} alternates={copycat.alternates.slice(0, 4)} onInspect={onInspect} />}
+    </div>
+  );
+}
+
+type CutLoadState = { status: "loading" } | { status: "hidden" } | { status: "ready"; cut: CutData };
+
+function formatSol(sol: number): string {
+  if (sol >= 100) return `${sol.toFixed(1)} SOL`;
+  if (sol >= 1) return `${sol.toFixed(2)} SOL`;
+  if (sol >= 0.01) return `${sol.toFixed(3)} SOL`;
+  return sol === 0 ? "0 SOL" : "<0.01 SOL";
+}
+
+function TheCut({ mint, currency, services }: { mint: string; currency: TokenCardData["currency"]; services: HoverServices }) {
+  const [state, setState] = useState<CutLoadState>({ status: "loading" });
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setState({ status: "loading" });
+    setOpen(false);
+    void services.send({ type: "CUT", mint, currency }).then(response => {
+      if (!active) return;
+      if (response.ok && response.data.isPumpFun) setState({ status: "ready", cut: response.data });
+      else setState({ status: "hidden" });
+    }).catch(() => {
+      if (active) setState({ status: "hidden" });
+    });
+    return () => { active = false; };
+  }, [mint, currency, services]);
+
+  if (state.status === "hidden") return null;
+
+  if (state.status === "loading") {
+    // Reserve space only when the address hints at pump.fun, so other cards don't jump when it resolves to hidden.
+    if (!mint.endsWith("pump")) return null;
+    return (
+      <div className="section">
+        <div className="cut cut-loading" aria-busy="true" aria-label="Loading The Cut">
+          <div className="cut-head">
+            <span className="cut-kicker">The Cut</span>
+            <span className="skeleton cut-chip-skeleton" />
+          </div>
+          <span className="skeleton line" style={{ width: "92%" }} />
+        </div>
+      </div>
+    );
+  }
+
+  const { cut } = state;
+  const { vault, coin, devBag, links, fxRate } = cut;
+  const cutId = `hover-cut-${mint}`;
+  const money = (usd: number | null) =>
+    usd === null ? "—" : formatCurrency(usd * fxRate, cut.currency, { compact: true });
+
+  return (
+    <div className="section">
+      <div className="cut" data-tone={cut.tone}>
+        <div className="cut-head">
+          <span className="cut-kicker">The Cut · pump.fun</span>
+          <span className="cut-verdict" data-tone={cut.tone}>
+            <span className="dot" />{cut.verdictLabel}
+          </span>
+        </div>
+        <p className="cut-summary num">{cut.summary}</p>
+        <button
+          type="button"
+          className="cut-toggle"
+          aria-expanded={open}
+          aria-controls={cutId}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Hide breakdown" : "Breakdown"}<ChevronIcon />
+        </button>
+        {open && (
+          <div className="cut-details" id={cutId}>
+            <dl className="cut-rows">
+              <div className="cut-row">
+                <dt>This coin fees (est.)</dt>
+                <dd className="num">
+                  {cut.isCashbackCoin
+                    ? "Cashback to traders"
+                    : coin.estimatedFeesUsd !== null
+                      ? `~${money(coin.estimatedFeesUsd)}${coin.effectiveFeeBps ? ` (${(coin.effectiveFeeBps / 100).toFixed(2)}%)` : ""}`
+                      : "—"}
+                </dd>
+              </div>
+              <div className="cut-row">
+                <dt>Creator claimed{vault.scanCapped ? " (recent)" : ""}</dt>
+                <dd className="num">
+                  {vault.claimedSol !== null
+                    ? `${formatSol(vault.claimedSol)}${vault.claimedUsd !== null ? ` (${money(vault.claimedUsd)})` : ""}`
+                    : "—"}
+                </dd>
+              </div>
+              <div className="cut-row">
+                <dt>Unclaimed in vaults</dt>
+                <dd className="num">
+                  {vault.unclaimedSol !== null
+                    ? `${formatSol(vault.unclaimedSol)}${vault.unclaimedUsd !== null ? ` (${money(vault.unclaimedUsd)})` : ""}`
+                    : "—"}
+                </dd>
+              </div>
+              <div className="cut-row">
+                <dt>Dev bag</dt>
+                <dd className="num">
+                  {devBag.soldPct !== null
+                    ? `Sold ${Math.round(devBag.soldPct)}% · holds ${devBag.currentHoldingPct !== null ? `${devBag.currentHoldingPct.toFixed(1)}%` : "—"}`
+                    : devBag.currentHoldingPct !== null
+                      ? `Holds ${devBag.currentHoldingPct.toFixed(1)}% of supply`
+                      : "Unknown"}
+                </dd>
+              </div>
+              {coin.lifetimeVolumeUsd !== null && (
+                <div className="cut-row">
+                  <dt>Lifetime volume</dt>
+                  <dd className="num">
+                    {money(coin.lifetimeVolumeUsd)}
+                    {coin.priceDropFromPeakPct !== null && coin.priceDropFromPeakPct <= -1
+                      ? ` · −${Math.round(Math.abs(coin.priceDropFromPeakPct))}% peak`
+                      : ""}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <p className="cut-note">
+              Vault claimed/unclaimed are exact onchain totals across this creator&apos;s coins
+              {vault.scanCapped ? ` (capped at ${vault.scannedTxs} vault txs)` : ""}. Per-coin fees are estimated from CoinGecko daily volume.
+            </p>
+            <p className="pill" data-tone="neutral"><span className="dot" />Solana RPC + CoinGecko</p>
+            <p className="links">
+              {links.creatorSolscanUrl && (
+                <a href={links.creatorSolscanUrl} target="_blank" rel="noopener noreferrer">Dev wallet <ExternalIcon /></a>
+              )}
+              <a href={links.bondingCurveSolscanUrl} target="_blank" rel="noopener noreferrer">Curve <ExternalIcon /></a>
+              {links.coingeckoUrl && (
+                <a href={links.coingeckoUrl} target="_blank" rel="noopener noreferrer">CoinGecko <ExternalIcon /></a>
+              )}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -290,7 +433,7 @@ function Facts({ data }: { data: TokenCardData }) {
       ? { tone: (security.mintAuthority === "active" || security.freezeAuthority === "active" ? "danger" : "warn") as Tone,
         text: "Caught on Solana onchain" }
       : { tone: "neutral" as Tone, text: "Not checked onchain" };
-  const detailsId = `readout-details-${token.address ?? token.coingeckoCoinId ?? data.query}`;
+  const detailsId = `hover-details-${token.address ?? token.coingeckoCoinId ?? data.query}`;
 
   return (
     <div className="section facts">

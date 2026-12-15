@@ -2,13 +2,16 @@
  * Illustrative card data for component tests and the offline sandbox. Shapes follow the proxy's TokenCardData;
  * numbers are sample values, not live market data.
  */
-import { COINGECKO_ATTRIBUTION, evaluateVerdict } from "@app/shared";
-import type { AlternateToken, PlainFact, SwapQuoteResponse, TokenCardData, TokenSecurity } from "@app/shared";
+import { COINGECKO_ATTRIBUTION, evaluateCutVerdict, evaluateVerdict } from "@app/shared";
+import type { AlternateToken, CutData, PlainFact, SwapQuoteResponse, TokenCardData, TokenSecurity } from "@app/shared";
 
 export const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 export const FAKE_BONK = "BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY";
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const NEW_TOKEN = "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump";
+export const FARMER_MINT = "8RinAUyF2GWjXWKn825STramYj5PN1ZJArJRLtkypump";
+export const BUILDER_MINT = "dhPA9FijgshuK7aG7VrgwY2qCxmxkxSvy2FUe2Wpump";
+export const GHOST_MINT = "7B6uLabC7msG2VffH1txzqLMocn7CUWXCJJeBbn7pump";
 const CAT_A = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
 const CAT_B = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
 
@@ -95,6 +98,27 @@ export const newToken = solanaCard(NEW_TOKEN, "address", token({
   security: security({ crossCheckStatus: "confirmed", gtVerified: false, gtScore: 41 }),
 }));
 
+export const farmerToken = solanaCard(FARMER_MINT, "address", token({
+  address: FARMER_MINT, name: "Ruggy Cat", symbol: "RUGGY", priceUsd: 0.000142, priceLocal: 0.000142, priceChange24h: -64.2,
+  marketCapUsd: 142_000, marketCapLocal: 142_000, liquidityUsd: 24_500, liquidityLocal: 24_500, volume24hUsd: 84_000,
+  poolAgeDays: 6, top10HolderPct: 48.2,
+  security: security({ crossCheckStatus: "confirmed", gtVerified: false, gtScore: 32 }),
+}));
+
+export const builderToken = solanaCard(BUILDER_MINT, "address", token({
+  address: BUILDER_MINT, name: "Shipster", symbol: "SHIP", priceUsd: 0.00384, priceLocal: 0.00384, priceChange24h: 18.4,
+  marketCapUsd: 3_840_000, marketCapLocal: 3_840_000, liquidityUsd: 285_000, liquidityLocal: 285_000, volume24hUsd: 412_000,
+  poolAgeDays: 19, top10HolderPct: 31.6,
+  security: security({ crossCheckStatus: "confirmed", gtVerified: true, gtScore: 76 }),
+}));
+
+export const ghostToken = solanaCard(GHOST_MINT, "address", token({
+  address: GHOST_MINT, name: "Dust Bunny", symbol: "DUST", priceUsd: 0.000011, priceLocal: 0.000011, priceChange24h: -8.1,
+  marketCapUsd: 11_000, marketCapLocal: 11_000, liquidityUsd: 3_100, liquidityLocal: 3_100, volume24hUsd: 95,
+  poolAgeDays: 28, top10HolderPct: 58.9,
+  security: security({ crossCheckStatus: "confirmed", gtVerified: false, gtScore: 22 }),
+}));
+
 export const usdc = solanaCard("USDC", "cashtag", token({
   address: USDC, name: "USDC", symbol: "USDC", coingeckoCoinId: "usd-coin", coingeckoRank: 7,
   priceUsd: 1.0001, priceLocal: 1.0001, priceChange24h: 0.01, marketCapUsd: 61_000_000_000, marketCapLocal: 61_000_000_000,
@@ -164,9 +188,214 @@ export function lookupFixture(kind: "cashtag" | "address", q: string, postAddres
   if (q === FAKE_BONK) return bonkCopycatByAddress;
   if (q === USDC) return usdc;
   if (q === NEW_TOKEN) return newToken;
+  if (q === FARMER_MINT) return farmerToken;
+  if (q === BUILDER_MINT) return builderToken;
+  if (q === GHOST_MINT) return ghostToken;
   const listed = [...catAmbiguous.copycat.alternates, ...bonkLookalikes, ...eth.copycat.alternates, ...usdc.copycat.alternates]
     .find(({ address }) => address === q);
   return listed ? fromAlternate(listed) : null;
+}
+
+function makeCutFixture(
+  mint: string,
+  creator: string,
+  opts: {
+    graduated: boolean;
+    ageHours: number;
+    estimatedFeesUsd: number;
+    effectiveFeeBps: number;
+    lifetimeVolumeUsd: number;
+    volume24hUsd: number;
+    peakPriceUsd: number;
+    currentPriceUsd: number;
+    claimedSol: number;
+    unclaimedSol: number;
+    claimCount: number;
+    lastClaimAt: string | null;
+    scanCapped?: boolean;
+    scannedTxs?: number;
+    currentHoldingPct: number;
+    launchBuyPct: number;
+    soldPct: number;
+  },
+): CutData {
+  const solUsd = 140;
+  const claimedUsd = opts.claimedSol * solUsd;
+  const unclaimedUsd = opts.unclaimedSol * solUsd;
+  const priceDropFromPeakPct = ((opts.currentPriceUsd - opts.peakPriceUsd) / opts.peakPriceUsd) * 100;
+  const verdict = evaluateCutVerdict({
+    creator,
+    isCashbackCoin: false,
+    isFeeShared: false,
+    ageHours: opts.ageHours,
+    lifetimeVolumeUsd: opts.lifetimeVolumeUsd,
+    volume24hUsd: opts.volume24hUsd,
+    priceDropFromPeakPct,
+    estimatedFeesUsd: opts.estimatedFeesUsd,
+    claimedUsd,
+    unclaimedUsd,
+    devCurrentHoldingPct: opts.currentHoldingPct,
+    devSoldPct: opts.soldPct,
+    currency: "usd",
+    fxRate: 1,
+  });
+  return {
+    isPumpFun: true,
+    mint,
+    graduated: opts.graduated,
+    creator,
+    isFeeShared: false,
+    isCashbackCoin: false,
+    ...verdict,
+    vault: {
+      bondingCurveVault: "DtNrXU4NDyDnnDc7rAHhU6tP8bMQeLVUXgi5j59a7HRh",
+      ammVaultAta: "ACEBdVZx2p7DotfZ2mFem4SZ8q8KbtvGS7So8zhshGiT",
+      unclaimedSol: opts.unclaimedSol,
+      unclaimedUsd,
+      claimedSol: opts.claimedSol,
+      claimedUsd,
+      claimCount: opts.claimCount,
+      lastClaimAt: opts.lastClaimAt,
+      scanCapped: opts.scanCapped ?? false,
+      scannedTxs: opts.scannedTxs ?? 24,
+    },
+    coin: {
+      estimatedFeesUsd: opts.estimatedFeesUsd,
+      effectiveFeeBps: opts.effectiveFeeBps,
+      lifetimeVolumeUsd: opts.lifetimeVolumeUsd,
+      volume24hUsd: opts.volume24hUsd,
+      peakPriceUsd: opts.peakPriceUsd,
+      currentPriceUsd: opts.currentPriceUsd,
+      priceDropFromPeakPct,
+      ageHours: opts.ageHours,
+    },
+    devBag: {
+      currentHoldingPct: opts.currentHoldingPct,
+      launchBuyPct: opts.launchBuyPct,
+      soldPct: opts.soldPct,
+    },
+    links: {
+      creatorSolscanUrl: `https://solscan.io/account/${creator}`,
+      bondingCurveSolscanUrl: `https://solscan.io/account/${mint}`,
+      coingeckoUrl: `https://www.geckoterminal.com/solana/tokens/${mint}`,
+    },
+    currency: "usd",
+    fxRate: 1,
+    fetchedAt: "2026-12-15T00:00:00.000Z",
+    attribution: COINGECKO_ATTRIBUTION,
+  };
+}
+
+export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58", {
+  graduated: true,
+  ageHours: 144,
+  estimatedFeesUsd: 41_200,
+  effectiveFeeBps: 75,
+  lifetimeVolumeUsd: 5_493_000,
+  volume24hUsd: 84_000,
+  peakPriceUsd: 0.00203,
+  currentPriceUsd: 0.000142,
+  claimedSol: 312.4,
+  unclaimedSol: 4.8,
+  claimCount: 19,
+  lastClaimAt: "2026-12-14T21:10:00.000Z",
+  scanCapped: true,
+  scannedTxs: 100,
+  currentHoldingPct: 0,
+  launchBuyPct: 6.4,
+  soldPct: 100,
+});
+
+export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
+  graduated: true,
+  ageHours: 456,
+  estimatedFeesUsd: 6_800,
+  effectiveFeeBps: 40,
+  lifetimeVolumeUsd: 1_700_000,
+  volume24hUsd: 412_000,
+  peakPriceUsd: 0.00492,
+  currentPriceUsd: 0.00384,
+  claimedSol: 41.2,
+  unclaimedSol: 7.4,
+  claimCount: 4,
+  lastClaimAt: "2026-12-12T16:00:00.000Z",
+  scannedTxs: 38,
+  currentHoldingPct: 4.1,
+  launchBuyPct: 4.8,
+  soldPct: 15,
+});
+
+export const ghostCutFixture = makeCutFixture(GHOST_MINT, "9nEqaUcb16sQ3Tn1psbkWqyhPdLmfHWjKGymREjsAgTE", {
+  graduated: false,
+  ageHours: 672,
+  estimatedFeesUsd: 310,
+  effectiveFeeBps: 30,
+  lifetimeVolumeUsd: 103_000,
+  volume24hUsd: 95,
+  peakPriceUsd: 0.00037,
+  currentPriceUsd: 0.000011,
+  claimedSol: 1.8,
+  unclaimedSol: 0.04,
+  claimCount: 1,
+  lastClaimAt: "2026-11-26T10:00:00.000Z",
+  scannedTxs: 14,
+  currentHoldingPct: 1.2,
+  launchBuyPct: 2.0,
+  soldPct: 40,
+});
+
+export const tooEarlyCutFixture = makeCutFixture(NEW_TOKEN, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
+  graduated: false,
+  ageHours: 4.8,
+  estimatedFeesUsd: 420,
+  effectiveFeeBps: 30,
+  lifetimeVolumeUsd: 140_000,
+  volume24hUsd: 140_000,
+  peakPriceUsd: 0.00029,
+  currentPriceUsd: 0.000231,
+  claimedSol: 0,
+  unclaimedSol: 2.9,
+  claimCount: 0,
+  lastClaimAt: null,
+  scannedTxs: 9,
+  currentHoldingPct: 3.8,
+  launchBuyPct: 3.8,
+  soldPct: 0,
+});
+
+export function cutFixture(mint: string): CutData {
+  if (mint === FARMER_MINT) return farmerCutFixture;
+  if (mint === BUILDER_MINT) return builderCutFixture;
+  if (mint === GHOST_MINT) return ghostCutFixture;
+  if (mint === NEW_TOKEN) return tooEarlyCutFixture;
+  return {
+    isPumpFun: false,
+    mint,
+    graduated: false,
+    creator: null,
+    isFeeShared: false,
+    isCashbackCoin: false,
+    verdict: "too-early",
+    verdictLabel: "Too early",
+    tone: "neutral",
+    summary: "Not a pump.fun coin",
+    reasons: [],
+    vault: {
+      bondingCurveVault: null, ammVaultAta: null,
+      unclaimedSol: null, unclaimedUsd: null, claimedSol: null, claimedUsd: null,
+      claimCount: 0, lastClaimAt: null, scanCapped: false, scannedTxs: 0,
+    },
+    coin: {
+      estimatedFeesUsd: null, effectiveFeeBps: null, lifetimeVolumeUsd: null, volume24hUsd: null,
+      peakPriceUsd: null, currentPriceUsd: null, priceDropFromPeakPct: null, ageHours: null,
+    },
+    devBag: { currentHoldingPct: null, launchBuyPct: null, soldPct: null },
+    links: { creatorSolscanUrl: null, bondingCurveSolscanUrl: `https://solscan.io/account/${mint}`, coingeckoUrl: null },
+    currency: "usd",
+    fxRate: 1,
+    fetchedAt: "2026-12-15T00:00:00.000Z",
+    attribution: COINGECKO_ATTRIBUTION,
+  };
 }
 
 export function quoteFixture(outputMint: string, inputAsset: "USDC" | "SOL", symbol = "BONK"): SwapQuoteResponse {

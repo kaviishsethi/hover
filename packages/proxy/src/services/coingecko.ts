@@ -10,7 +10,7 @@ export type Resource<T> = {
   id?: string;
   type?: string;
   attributes: T;
-  relationships?: { base_token?: Relation; quote_token?: Relation };
+  relationships?: { base_token?: Relation; quote_token?: Relation; dex?: Relation };
 };
 type Data<T> = { data: T; included?: Resource<TokenAttributes>[] };
 
@@ -34,6 +34,7 @@ export interface TokenAttributes {
   holders?: { count?: Numeric; distribution_percentage?: { top_10?: Numeric } };
 }
 export interface PoolAttributes {
+  address?: string;
   pool_created_at?: string;
   reserve_in_usd?: Numeric;
   base_token_price_usd?: Numeric;
@@ -42,6 +43,8 @@ export interface PoolAttributes {
   price_change_percentage?: { h24?: Numeric };
   volume_usd?: { h24?: Numeric };
 }
+/** Daily OHLCV tuple: [unixTimestampSec, open, high, low, close, volumeUsd]. */
+export type OhlcvCandle = [number, number, number, number, number, number];
 export interface SearchCoin {
   id: string;
   name: string;
@@ -146,6 +149,15 @@ export class CoinGeckoClient {
 
   getPool(address: string) {
     return this.get<Data<Resource<PoolAttributes>>>(`${network}/pools/${encodeURIComponent(address)}`, [404]);
+  }
+
+  /** Daily candles for a pool (CoinGecko max 1000 candles per request). */
+  getPoolOhlcvDay(poolAddress: string) {
+    return this.get<{ data?: { attributes?: { ohlcv_list?: OhlcvCandle[] } } }>(
+      `${network}/pools/${encodeURIComponent(poolAddress)}/ohlcv/day?aggregate=1&limit=1000&currency=usd`,
+      [404],
+      300_000,
+    );
   }
 
   getTokenInfo(address: string) {

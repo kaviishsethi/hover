@@ -22,9 +22,9 @@ describe("timeline detection", () => {
     const child = link.firstChild;
     scanRoot(root);
     expect(link.firstChild).toBe(child);
-    expect(link.dataset.readoutTarget).toBe("cashtag");
-    expect(link.dataset.readoutQuery).toBe("BONK");
-    expect(root.lastElementChild?.getAttribute("data-readout-query")).toBe("JUP");
+    expect(link.dataset.hoverTarget).toBe("cashtag");
+    expect(link.dataset.hoverQuery).toBe("BONK");
+    expect(root.lastElementChild?.getAttribute("data-hover-query")).toBe("JUP");
   });
 
   it("wraps valid addresses in tweet text and skips links and editable fields", () => {
@@ -32,9 +32,9 @@ describe("timeline detection", () => {
     const text = root.textContent;
     scanRoot(root);
     scanRoot(root);
-    const spans = root.querySelectorAll<HTMLElement>('[data-readout-target="address"]');
+    const spans = root.querySelectorAll<HTMLElement>('[data-hover-target="address"]');
     expect(spans).toHaveLength(1);
-    expect(spans[0].dataset.readoutQuery).toBe(address);
+    expect(spans[0].dataset.hoverQuery).toBe(address);
     expect(spans[0].style.cursor).toBe("help");
     expect(root.textContent).toBe(text);
   });
@@ -42,7 +42,7 @@ describe("timeline detection", () => {
   it("rejects currency amounts even on search URLs", () => {
     const root = tweet('<a href="/search?q=%2410">$10</a> <a href="/search?q=%24100k">$100k</a>');
     scanRoot(root);
-    expect(root.querySelector("[data-readout-target]")).toBeNull();
+    expect(root.querySelector("[data-hover-target]")).toBeNull();
   });
 
   it.each([address, `<a href="https://dexscreener.com/solana/${address}">Dex</a>`,
@@ -62,8 +62,8 @@ describe("timeline detection", () => {
     document.body.innerHTML = `<a href="/search?q=(%24call%20OR%20solana%3A${smartCallMint})">$call</a>`;
     scanRoot(document.body);
     const standalone = document.body.querySelector("a")!;
-    expect(standalone.dataset.readoutTarget).toBe("cashtag");
-    expect(standalone.dataset.readoutQuery).toBe("CALL");
+    expect(standalone.dataset.hoverTarget).toBe("cashtag");
+    expect(standalone.dataset.hoverQuery).toBe("CALL");
     expect(getPostAddress(standalone)).toBe(smartCallMint);
   });
 
@@ -102,7 +102,7 @@ describe("timeline detection", () => {
     try {
       root.append(` ${address}`);
       await new Promise(resolve => setTimeout(resolve, 0));
-      expect(root.querySelectorAll('[data-readout-target="address"]')).toHaveLength(1);
+      expect(root.querySelectorAll('[data-hover-target="address"]')).toHaveLength(1);
       mutations.mockClear();
       await new Promise(resolve => setTimeout(resolve, 0));
       expect(mutations).not.toHaveBeenCalled();

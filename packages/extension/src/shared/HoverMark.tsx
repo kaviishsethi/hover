@@ -1,5 +1,5 @@
 /** The brand tile from brand/logo.svg, inlined so it renders inside the shadow root and the popup without a network request. */
-export function ReadoutMark({ size }: { size: number }) {
+export function HoverMark({ size }: { size: number }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} fill="none" aria-hidden="true" focusable="false">
       <rect x="2" y="2" width="28" height="28" rx="6" fill="#0E8865" />

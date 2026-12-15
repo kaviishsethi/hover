@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Readout Marks Round 2</title>
+<title>Hover Marks Round 2</title>
 <style>
 :root{--bg:#FAFAF7;--ink:#1B1F24;--mute:#5F6670;--line:#E3E4DF;--card:#FFFFFF}
 *{box-sizing:border-box}
@@ -51,7 +51,7 @@ canvas.px{width:64px;height:64px;image-rendering:pixelated;border-radius:4px;bor
 .note{color:var(--mute);font-size:13px;margin-top:32px;max-width:80ch}
 @media (max-width:760px){.grid{grid-template-columns:1fr} .lbl{width:100%}}
 </style></head><body><main>
-<h1>Readout · logo marks, round 2</h1>
+<h1>Hover · logo marks, round 2</h1>
 <p class="sub">Three refinements for review. No winner picked. Each mark is shown in the Chrome toolbar at 16px, on all four toolbar colours at 16, 32, 48 and 128px, as true 16 device pixels zoomed 4×, and locked up with the wordmark. Every straight edge sits on an even 32-unit coordinate, so at 16px it lands on a whole device pixel. No masks, scripts, images or fonts inside the marks.</p>
 <div id="marks"></div>
 <p class="note">Contrast ratios are WCAG 2.x relative-luminance ratios, computed live on this page from the fill colours. "Against" is what the shape actually sits on: the toolbar for outer shapes, the badge or card for inner ones. Curved edges (caps, dots, the tilted rear card in v3) antialias by nature; only straight horizontal and vertical edges can be pixel-snapped.</p>
@@ -60,12 +60,12 @@ canvas.px{width:64px;height:64px;image-rendering:pixelated;border-radius:4px;bor
 const BGS=['#FFFFFF','#F1F3F4','#202124','#292A2D'];
 // Each mark's markup is copied verbatim from v1.svg, v2.svg, v3.svg (inner content only).
 const MARKS=[
- {id:'v1',name:'Open readout brackets',why:'Refined Mark E. Two emerald brackets frame an amber reading. At 16px the strokes are exactly 2px and the dot sits a clear 2px inside the brackets.',
+ {id:'v1',name:'Open hover brackets',why:'Refined Mark E. Two emerald brackets frame an amber reading. At 16px the strokes are exactly 2px and the dot sits a clear 2px inside the brackets.',
   spec:'brackets M10 6H6V26H10 M22 6H26V26H22 · stroke 4, round caps and joins · dot cx16 cy16 r4',
   svg:`<path fill="none" stroke="#0F8F6B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M10 6H6V26H10M22 6H26V26H22"/>
   <circle cx="16" cy="16" r="4" fill="#B87912"/>`,
   checks:[['Brackets','#0F8F6B',null],['Dot','#B87912',null]]},
- {id:'v2',name:'Readout tile',why:'Mark E inside a solid emerald badge, so it carries the same visual weight as a standard filled toolbar icon. White brackets, pale-amber reading.',
+ {id:'v2',name:'Hover tile',why:'Mark E inside a solid emerald badge, so it carries the same visual weight as a standard filled toolbar icon. White brackets, pale-amber reading.',
   spec:'badge x2 y2 28×28 rx6 · brackets M12 8H8V24H12 M20 8H24V24H20 · stroke 4 · dot cx16 cy16 r4',
   svg:`<rect x="2" y="2" width="28" height="28" rx="6" fill="#0F8F6B"/>
   <path fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M12 8H8V24H12M20 8H24V24H20"/>
@@ -90,7 +90,7 @@ function table(m){
 }
 function bar(m,theme){return `<div class="chrome ${theme}"><div class="bar"><span class="nav"></span><span class="nav"></span><span class="nav"></span><span class="omni">x.com/home</span><span class="ext"></span><span class="ext"></span><span class="btn on">${svg(m,16)}</span><span class="ext puzzle"></span><span class="avatar"></span></div></div>`}
 function row(m,s){const bgs=s===128?['#FFFFFF','#202124']:BGS;return `<div class="sizes"><span class="lbl">${s}px</span>${bgs.map(b=>`<span class="tile${s===128?' big':''}" style="background:${b}">${svg(m,s)}</span>`).join('')}</div>`}
-function wm(m,s){return `<span class="wm" style="font-size:${Math.round(s*1.05)}px;gap:${Math.round(s*.4)}px">${svg(m,s)}Readout</span>`}
+function wm(m,s){return `<span class="wm" style="font-size:${Math.round(s*1.05)}px;gap:${Math.round(s*.4)}px">${svg(m,s)}Hover</span>`}
 document.getElementById('marks').innerHTML=MARKS.map(m=>`<section class="mark">
  <header><h2><span class="key">${m.id}</span>${m.name}</h2></header>
  <p class="why">${m.why}</p><p class="spec">${m.spec}</p>${table(m)}

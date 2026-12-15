@@ -9,8 +9,8 @@ export interface HoverTarget {
 
 const tweetText = '[data-testid="tweetText"]';
 const cashtagLinks = 'a[href*="/search?q="], [data-testid="tweetText"] a';
-const targetSelector = '[data-readout-target][data-readout-query]';
-const skipText = 'a, input, textarea, [contenteditable], script, style, [data-readout-target]';
+const targetSelector = '[data-hover-target][data-hover-query]';
+const skipText = 'a, input, textarea, [contenteditable], script, style, [data-hover-target]';
 const cashtagText = /^\$[a-z][a-z0-9]{1,9}$/i;
 const wrappedText = new WeakSet<HTMLElement>();
 
@@ -21,8 +21,8 @@ function cashtagSymbol(text: string | null | undefined): string | null {
 
 function elementCashtagSymbol(el: Element): string | null {
   return cashtagSymbol(el.textContent) ??
-    (el.getAttribute("data-readout-target") === "cashtag"
-      ? el.getAttribute("data-readout-query")?.toUpperCase() ?? null
+    (el.getAttribute("data-hover-target") === "cashtag"
+      ? el.getAttribute("data-hover-query")?.toUpperCase() ?? null
       : null);
 }
 
@@ -32,14 +32,14 @@ function select(root: ParentNode, selector: string): Element[] {
 }
 
 export function scanRoot(root: ParentNode): void {
-  for (const anchor of select(root, cashtagLinks + ', a[data-readout-target="cashtag"]')) {
+  for (const anchor of select(root, cashtagLinks + ', a[data-hover-target="cashtag"]')) {
     const query = cashtagSymbol(anchor.textContent);
     if (query && anchor.matches(cashtagLinks)) {
-      if (anchor.getAttribute("data-readout-target") !== "cashtag") anchor.setAttribute("data-readout-target", "cashtag");
-      if (anchor.getAttribute("data-readout-query") !== query) anchor.setAttribute("data-readout-query", query);
+      if (anchor.getAttribute("data-hover-target") !== "cashtag") anchor.setAttribute("data-hover-target", "cashtag");
+      if (anchor.getAttribute("data-hover-query") !== query) anchor.setAttribute("data-hover-query", query);
     } else {
-      anchor.removeAttribute("data-readout-target");
-      anchor.removeAttribute("data-readout-query");
+      anchor.removeAttribute("data-hover-target");
+      anchor.removeAttribute("data-hover-query");
     }
   }
 
@@ -62,8 +62,8 @@ export function scanRoot(root: ParentNode): void {
         if (!isValidSolanaAddress(word)) continue;
         fragment.append(node.data.slice(end, index));
         const span = doc.createElement("span");
-        span.dataset.readoutTarget = "address";
-        span.dataset.readoutQuery = word;
+        span.dataset.hoverTarget = "address";
+        span.dataset.hoverQuery = word;
         span.style.cssText = "text-decoration: underline dotted; text-underline-offset: 3px; cursor: help;";
         span.textContent = word;
         span.tabIndex = 0;
@@ -143,10 +143,10 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
     for (const record of records) {
       const element = record.target instanceof Element ? record.target : record.target.parentElement;
       const context = element?.closest(tweetText) ?? element?.closest("a");
-      if (context && !context.closest("#readout-hover-root")) roots.add(context);
+      if (context && !context.closest("#hover-card-root")) roots.add(context);
       if (record.type === "attributes" && element && !context) roots.add(element);
       for (const node of record.addedNodes) {
-        if (node instanceof HTMLElement && !wrappedText.has(node) && !node.closest("#readout-hover-root")) {
+        if (node instanceof HTMLElement && !wrappedText.has(node) && !node.closest("#hover-card-root")) {
           roots.add(node);
         }
       }
@@ -197,7 +197,7 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
     current = element;
     initialPosition = element.getBoundingClientRect();
     openTimer = setTimeout(() => {
-      const { readoutTarget: kind, readoutQuery: query } = element.dataset;
+      const { hoverTarget: kind, hoverQuery: query } = element.dataset;
       if (!element.isConnected || !query || (kind !== "cashtag" && kind !== "address")) return;
       open = true;
       onHoverIntent({ element, query, kind, postAddress: getPostAddress(element) });
@@ -205,7 +205,7 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
   }
 
   function insideCard(event: Event): boolean {
-    return event.composedPath().some(node => node instanceof HTMLElement && node.id === "readout-hover-root");
+    return event.composedPath().some(node => node instanceof HTMLElement && node.id === "hover-card-root");
   }
 
   function leave(event: FocusEvent | PointerEvent) {

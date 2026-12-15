@@ -361,6 +361,86 @@ button.chip { cursor: copy; }
 .alt-caption { font-weight: 400; }
 .alt-more { padding: 4px 8px 0; color: var(--muted); font-size: 12px; line-height: 16px; }
 
+/* The Cut (pump.fun creator fee check) */
+.cut {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 22%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone, var(--muted)) 7%, var(--elevated));
+}
+.cut-loading { border-color: var(--border); background: var(--elevated); }
+.cut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cut-kicker {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.cut-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 15%, var(--surface));
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+.cut-verdict .dot { width: 6px; height: 6px; }
+.cut-chip-skeleton { width: 62px; height: 18px; border-radius: 999px; }
+.cut-summary {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  text-wrap: pretty;
+}
+.cut-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 2px;
+  margin: -2px 0 -2px -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  cursor: pointer;
+}
+.cut-details {
+  display: grid;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.cut-rows { display: grid; gap: 5px; }
+.cut-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.cut-row dt { color: var(--muted); }
+.cut-row dd { font-weight: 600; text-align: right; }
+.cut-note { color: var(--muted); font-size: 11px; line-height: 15px; }
+
 /* Facts */
 .glance {
   display: grid;
@@ -580,10 +660,10 @@ button.chip { cursor: copy; }
 /* ---------- Hover, gated to real pointers ---------- */
 
 @media (hover: hover) and (pointer: fine) {
-  .close, .back, .chip, .matches, .alternate, .details-toggle, .segmented button, .links a, .footer a, .swap-status a {
+  .close, .back, .chip, .matches, .alternate, .details-toggle, .cut-toggle, .segmented button, .links a, .footer a, .swap-status a {
     transition: background-color 150ms ease, color 150ms ease;
   }
-  .close:hover, .back:hover, .details-toggle:hover, .alternate:hover { background: var(--elevated); color: var(--ink); }
+  .close:hover, .back:hover, .details-toggle:hover, .cut-toggle:hover, .alternate:hover { background: var(--elevated); color: var(--ink); }
   .chip:hover, .matches:hover { background: var(--border); color: var(--ink); }
   .primary:not(:disabled):hover { background: var(--accent-hover); }
   .secondary:not(:disabled):hover { background: var(--elevated); }

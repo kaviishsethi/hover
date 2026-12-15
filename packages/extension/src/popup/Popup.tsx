@@ -3,7 +3,7 @@ import { COINGECKO_ATTRIBUTION, SUPPORTED_CURRENCIES } from "@app/shared";
 import type { CurrencyCode } from "@app/shared";
 import { sendBackground } from "../shared/messages";
 import type { ExtensionSettings } from "../shared/messages";
-import { ReadoutMark } from "../shared/ReadoutMark";
+import { HoverMark } from "../shared/HoverMark";
 
 export const DEFAULT_PROXY_URL = "http://localhost:8787";
 type Health = "checking" | "connected" | "offline";
@@ -53,9 +53,9 @@ export function Popup({ send = sendBackground }: { send?: typeof sendBackground 
   return (
     <main>
       <header className="head">
-        <ReadoutMark size={28} />
+        <HoverMark size={28} />
         <div>
-          <h1>Readout</h1>
+          <h1>Hover</h1>
           <p className="tagline">Token checks on X</p>
         </div>
       </header>

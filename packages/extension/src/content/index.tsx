@@ -1,9 +1,9 @@
 import type { ExtensionSettings } from "../shared/messages";
-import { HOST_ID, mountReadout } from "./mount";
+import { HOST_ID, mountHover } from "./mount";
 import { extensionServices } from "./services";
 
 if (!document.getElementById(HOST_ID)) {
-  const readout = mountReadout({
+  const hover = mountHover({
     services: extensionServices,
     watchSettings(onChange) {
       const listener: Parameters<typeof chrome.storage.onChanged.addListener>[0] = (changes, area) => {
@@ -15,7 +15,7 @@ if (!document.getElementById(HOST_ID)) {
   });
 
   window.addEventListener("pagehide", event => {
-    if (event.persisted) readout.closeNow();
-    else readout.destroy();
+    if (event.persisted) hover.closeNow();
+    else hover.destroy();
   });
 }

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Readout",
+  "name": "Hover",
   "version": "0.1.0",
   "description": "Know what a token is before you buy it, right where you found it on X. Data by CoinGecko API.",
   "permissions": [
@@ -18,7 +18,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Readout",
+    "default_title": "Hover",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

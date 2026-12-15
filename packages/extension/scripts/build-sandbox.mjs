@@ -21,7 +21,7 @@ await build({
     outDir,
     emptyOutDir: false,
     target: "chrome111",
-    lib: { entry: resolve(root, "sandbox/main.tsx"), name: "ReadoutSandbox", formats: ["iife"], fileName: () => "sandbox.js" },
+    lib: { entry: resolve(root, "sandbox/main.tsx"), name: "HoverSandbox", formats: ["iife"], fileName: () => "sandbox.js" },
     rolldownOptions: { output: { codeSplitting: false } },
   },
 });

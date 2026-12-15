@@ -138,3 +138,66 @@ export interface SwapBuildResponse {
   lastValidBlockHeight: number;
   quote: SwapQuoteResponse;
 }
+
+export type CutVerdict = "farmer" | "builder" | "ghost" | "too-early" | "mixed";
+export type CutVerdictLabel = "Farmer" | "Builder" | "Ghost" | "Too early" | "Mixed";
+
+export interface CutData {
+  /** True iff the Pump.fun bonding-curve PDA exists and is owned by the Pump program. */
+  isPumpFun: boolean;
+  mint: string;
+  /** Graduation state from BondingCurve.complete. */
+  graduated: boolean;
+  /** BondingCurve.creator (null for pre-creator-fee launches where creator is SystemProgram). */
+  creator: string | null;
+  /** True when BondingCurve.creator has been migrated to a Pump Fees SharingConfig PDA. */
+  isFeeShared: boolean;
+  /** True when BondingCurve.is_cashback_coin is set (creator fees route to traders, not dev). */
+  isCashbackCoin: boolean;
+  verdict: CutVerdict;
+  verdictLabel: CutVerdictLabel;
+  tone: FactStatus;
+  /** Single glanceable line; per-coin fee estimates are always marked "est.". */
+  summary: string;
+  /** Short plain-English reasons supporting the verdict. */
+  reasons: string[];
+  /** Creator-wide exact on-chain vault totals (shared across all coins by this creator). */
+  vault: {
+    bondingCurveVault: string | null;
+    ammVaultAta: string | null;
+    unclaimedSol: number | null;
+    unclaimedUsd: number | null;
+    claimedSol: number | null;
+    claimedUsd: number | null;
+    claimCount: number;
+    lastClaimAt: string | null;
+    scanCapped: boolean;
+    scannedTxs: number;
+  };
+  /** Per-coin estimated fees & market history from CoinGecko OHLCV × Pump.fun fee tiers. */
+  coin: {
+    estimatedFeesUsd: number | null;
+    effectiveFeeBps: number | null;
+    lifetimeVolumeUsd: number | null;
+    volume24hUsd: number | null;
+    peakPriceUsd: number | null;
+    currentPriceUsd: number | null;
+    priceDropFromPeakPct: number | null;
+    ageHours: number | null;
+  };
+  /** Creator's token bag for this mint (currentHoldingPct is exact RPC; launch/sold % via Helius when set). */
+  devBag: {
+    currentHoldingPct: number | null;
+    launchBuyPct: number | null;
+    soldPct: number | null;
+  };
+  links: {
+    creatorSolscanUrl: string | null;
+    bondingCurveSolscanUrl: string;
+    coingeckoUrl: string | null;
+  };
+  currency: CurrencyCode;
+  fxRate: number;
+  fetchedAt: string;
+  attribution: typeof COINGECKO_ATTRIBUTION;
+}
