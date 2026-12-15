@@ -257,25 +257,29 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
     (collapsed && (tookMeaningfulFees || dumpedBag)) ||
     (heavyDrop && dumpedBag && tookMeaningfulFees)
   ) {
+    // Each reason names the line it crossed, so the label reads as a rule, not an opinion.
+    const usd = (v: number) => formatMoney(v, input.currency ?? "usd", input.fxRate ?? 1);
+    const feeLine = usd(CUT_THRESHOLDS.FARMER_FEES_USD).replace(/\.00$/, "");
     if (tookMeaningfulFees) {
       reasons.push(
         exactUsd !== null
-          ? "Creator cashed out significant on-chain fees or bag proceeds."
-          : "Significant creator fees accrued on trading volume.",
+          ? `Cashed out ${usd(exactUsd)} onchain (line: ${feeLine})`
+          : `~${usd(feeSignalUsd)} est. creator fees on this coin (line: ${feeLine})`,
       );
     }
-    if (dumpedBag) reasons.push(`Creator exited ${Math.round(input.devSoldPct!)}% of their launch bag.`);
-    if (input.priceDropFromPeakPct !== null) {
-      reasons.push(`Price is down ${Math.round(Math.abs(input.priceDropFromPeakPct))}% from its daily peak.`);
+    if (dumpedBag) {
+      reasons.push(`Sold ${Math.round(input.devSoldPct!)}% of launch bag (line: ${CUT_THRESHOLDS.FARMER_SOLD_PCT}%)`);
     }
+    const dropLine = collapsed ? CUT_THRESHOLDS.FARMER_DROP_PCT : CUT_THRESHOLDS.FARMER_DUMP_AND_FEE_DROP_PCT;
+    reasons.push(`Down ${Math.round(Math.abs(input.priceDropFromPeakPct!))}% from daily peak (line: ${Math.abs(dropLine)}%)`);
     return finish("farmer", input, reasons);
   }
 
   const deadVolume = input.volume24hUsd !== null && input.volume24hUsd < CUT_THRESHOLDS.GHOST_VOL_24H_USD;
 
   if (deadVolume) {
-    reasons.push("24h trading volume has dried up.");
-    if (dumpedBag) reasons.push(`Creator exited ${Math.round(input.devSoldPct!)}% of their launch bag.`);
+    reasons.push(`24h volume under ${formatMoney(CUT_THRESHOLDS.GHOST_VOL_24H_USD, input.currency ?? "usd", input.fxRate ?? 1)}`);
+    if (dumpedBag) reasons.push(`Sold ${Math.round(input.devSoldPct!)}% of launch bag`);
     return finish("ghost", input, reasons);
   }
 
@@ -287,11 +291,14 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
       input.devCurrentHoldingPct >= CUT_THRESHOLDS.BUILDER_MIN_HOLDING_PCT);
 
   if (alive && notCollapsed && devStillHolds) {
-    reasons.push("Coin still has active trading volume.");
+    reasons.push(`24h volume over ${formatMoney(CUT_THRESHOLDS.BUILDER_MIN_VOL_24H_USD, input.currency ?? "usd", input.fxRate ?? 1)}`);
     if (input.devSoldPct !== null) {
-      reasons.push(`Creator kept ${Math.round(100 - input.devSoldPct)}% of their launch bag.`);
+      reasons.push(`Kept ${Math.round(100 - input.devSoldPct)}% of launch bag (line: ${100 - CUT_THRESHOLDS.BUILDER_MAX_SOLD_PCT}%)`);
     } else if (input.devCurrentHoldingPct !== null) {
-      reasons.push(`Creator still holds ${input.devCurrentHoldingPct.toFixed(1)}% of token supply.`);
+      reasons.push(`Still holds ${input.devCurrentHoldingPct.toFixed(1)}% of supply`);
+    }
+    if (input.priceDropFromPeakPct !== null) {
+      reasons.push(`Not collapsed: ${Math.round(Math.abs(input.priceDropFromPeakPct))}% off daily peak (line: ${Math.abs(CUT_THRESHOLDS.BUILDER_MAX_DROP_PCT)}%)`);
     }
     return finish("builder", input, reasons);
   }

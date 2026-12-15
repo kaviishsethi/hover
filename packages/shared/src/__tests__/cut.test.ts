@@ -52,6 +52,11 @@ describe("evaluateCutVerdict", () => {
       "Dev cashed out ≥ $41.2K: $33.35K fees (all their coins) + $7.85K selling this bag · −73% from peak",
     );
     expect(res.summary).not.toContain("est.");
+    expect(res.reasons).toEqual([
+      "Cashed out $41.2K onchain (line: $500)",
+      "Sold 100% of launch bag (line: 80%)",
+      "Down 73% from daily peak (line: 70%)",
+    ]);
   });
 
   it("omits ≥ on the headline when the creator history scan is complete", () => {
@@ -170,6 +175,11 @@ describe("evaluateCutVerdict", () => {
     expect(res.summary).toContain("Dev cashed out $4.08K in creator fees (all their coins)");
     expect(res.summary).toContain("holds 4.2%");
     expect(res.summary).not.toContain("est.");
+    expect(res.reasons).toEqual([
+      "24h volume over $5K",
+      "Kept 80% of launch bag (line: 50%)",
+      "Not collapsed: 22% off daily peak (line: 80%)",
+    ]);
   });
 
   it("labels a coin Builder using current holding % when bag history is unavailable", () => {

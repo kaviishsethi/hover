@@ -455,6 +455,9 @@ button.chip { cursor: copy; }
 .cut-row dt { color: var(--muted); }
 .cut-row dd { font-weight: 600; text-align: right; }
 .cut-note { color: var(--muted); font-size: 11px; line-height: 15px; }
+.cut-why { display: grid; gap: 3px; font-size: 12px; line-height: 16px; }
+.cut-why-title { font-weight: 600; }
+.cut-why ul { margin: 0; padding-left: 16px; color: var(--muted); }
 
 /* Facts */
 .glance {

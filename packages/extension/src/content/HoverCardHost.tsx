@@ -394,6 +394,12 @@ function TheCut({ mint, symbol, currency, services }: {
         </div>
         {open && (
           <div className="cut-details" id={cutId}>
+            {cut.reasons.length > 0 && (
+              <div className="cut-why">
+                <p className="cut-why-title">Why {cut.verdictLabel}</p>
+                <ul>{cut.reasons.map(reason => <li key={reason} className="num">{reason}</li>)}</ul>
+              </div>
+            )}
             <dl className="cut-rows">
               <div className="cut-row">
                 <dt>Fee claims cashed out (all coins)</dt>
