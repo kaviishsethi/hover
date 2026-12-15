@@ -28,6 +28,7 @@ const PNUT_MINT = "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump";
 const LIVE_MINT = "8RinAUyF2GWjXWKn825STramYj5PN1ZJArJRLtkypump";
 const LIVE_CREATOR = "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58";
 const OTHER_WALLET = "9nEqaUcb16sQ3Tn1psbkWqyhPdLmfHWjKGymREjsAgTE";
+const LINKED_WALLET = "Linked11111111111111111111111111111111111111";
 const NON_PUMP_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6f1pPB263HdhKq1p";
 
 // Exact base58-encoded 8-byte Anchor discriminators verified against pump-fun/pump-public-docs IDLs.
@@ -294,7 +295,10 @@ describe("pump.fun PDAs and account decoding", () => {
 });
 
 describe("/api/cut route", () => {
-  function mockUpstreams(opts: { pumpFun: boolean; helius: boolean; capped?: boolean; solHistory?: Record<string, number> }) {
+  function mockUpstreams(opts: {
+    pumpFun: boolean; helius: boolean; capped?: boolean; solHistory?: Record<string, number>;
+    topSellers?: { address: string; total_sell_usd: string }[];
+  }) {
     const bcPda = deriveBondingCurvePda(LIVE_MINT).toBase58();
     const bcVault = deriveCreatorVaultPda(LIVE_CREATOR).toBase58();
     const ammVaultAta = deriveAmmCreatorVaultAta(LIVE_CREATOR).toBase58();
@@ -363,7 +367,7 @@ describe("/api/cut route", () => {
         preBalances: [12_000_000_000],
         postBalances: [11_999_995_000],
         preTokenBalances: [{ accountIndex: 1, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "20000000000000", decimals: 6 } }],
-        postTokenBalances: [],
+        postTokenBalances: [{ accountIndex: 2, mint: LIVE_MINT, owner: LINKED_WALLET, uiTokenAmount: { amount: "20000000000000", decimals: 6 } }],
       },
     };
 
@@ -445,6 +449,9 @@ describe("/api/cut route", () => {
 
       const path = u.pathname.replace(/^\/api\/v3/, "");
       if (path === "/simple/price") return Response.json({ "usd-coin": { usd: 1 }, solana: { usd: 150 } });
+      if (path.endsWith(`/tokens/${LIVE_MINT}/top_traders`) && opts.topSellers) {
+        return Response.json({ data: { attributes: { traders: opts.topSellers } } });
+      }
       if (path === "/coins/solana/market_chart" && opts.solHistory) {
         return Response.json({ prices: Object.entries(opts.solHistory).map(([day, usd]) => [Date.parse(`${day}T00:00:00Z`), usd]) });
       }
@@ -555,6 +562,22 @@ describe("/api/cut route", () => {
     expect(body.solPricing).toBe("daily");
     expect(body.summary).toBe(
       "Dev cashed out $4K: $2K fees (all their coins) + $2K selling this bag · −93% from peak",
+    );
+  });
+
+  it("adds CoinGecko-reported sales by wallets the creator sent this coin to", async () => {
+    const { app } = mockUpstreams({
+      pumpFun: true, helius: true,
+      topSellers: [
+        { address: "Seller1111111111111111111111111111111111111", total_sell_usd: "9000" },
+        { address: LINKED_WALLET, total_sell_usd: "2500" },
+      ],
+    });
+    const body = await (await app.request(`/api/cut?mint=${LIVE_MINT}`)).json();
+    expect(body.devBag.linkedSoldUsd).toBeCloseTo(2_500, 6);
+    expect(body.devBag.linkedWallets).toEqual([{ address: LINKED_WALLET, soldUsd: 2_500 }]);
+    expect(body.summary).toBe(
+      "Dev cashed out $4.5K: $3K fees (all their coins) + $1.5K selling this bag · $2.5K sold by a wallet the dev sent tokens to · −93% from peak",
     );
   });
 

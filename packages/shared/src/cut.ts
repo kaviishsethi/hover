@@ -66,6 +66,9 @@ export interface CutVerdictInput {
   movedOutPct?: number | null;
   scanCapped?: boolean;
   scannedTxs?: number;
+  /** USD sold (CoinGecko top traders) by wallets that received this coin directly from the creator. */
+  linkedSoldUsd?: number | null;
+  linkedWalletCount?: number;
   devCurrentHoldingPct: number | null;
   devSoldPct: number | null;
   currency?: CurrencyCode;
@@ -85,18 +88,20 @@ export interface CutReplyInput {
   mint: string;
   summary: string;
   verdictLabel: CutVerdictLabel;
+  /** Public no-install receipt page for this coin; falls back to Solscan when absent. */
+  receiptUrl?: string;
 }
 
 /**
  * Formats a concise plain-text receipt users can paste under a post on X.
  * Reuses the exact Cut summary string shown on the card so it never claims more than the card does.
  */
-export function formatCutReply({ symbol, mint, summary, verdictLabel }: CutReplyInput): string {
+export function formatCutReply({ symbol, mint, summary, verdictLabel, receiptUrl }: CutReplyInput): string {
   const cleanSymbol = symbol?.trim().replace(/^\$/, "").toUpperCase();
   const prefix = cleanSymbol ? `$${cleanSymbol}, The Cut:` : "The Cut:";
   const body = summary.trim();
   const detail = body ? `${body} → ${verdictLabel}.` : `${verdictLabel}.`;
-  return `${prefix} ${detail} Check: https://solscan.io/token/${mint}`;
+  return `${prefix} ${detail} ${receiptUrl ? `Receipt: ${receiptUrl}` : `Check: https://solscan.io/token/${mint}`}`;
 }
 
 function formatMoney(usd: number, currency: CurrencyCode, fxRate: number): string {
@@ -127,7 +132,8 @@ function exactCashedOutUsd(input: CutVerdictInput): number | null {
   const feeUsd = input.isCashbackCoin ? null : input.claimedUsd;
   const bagUsd = input.soldUsd ?? null;
   if (feeUsd === null && bagUsd === null) return null;
-  return (feeUsd ?? 0) + (bagUsd ?? 0);
+  // Tokens the dev handed to other wallets and those wallets sold count toward the dev's take for the verdict.
+  return (feeUsd ?? 0) + (bagUsd ?? 0) + (input.linkedSoldUsd ?? 0);
 }
 
 function buildBagContext(input: CutVerdictInput): string | null {
@@ -177,6 +183,11 @@ function buildSummary(input: CutVerdictInput, verdict: CutVerdict): string {
   const feeAmt = amount(feeUsd, feeSol, feeUsdc);
   const bagAmt = amount(bagUsd, bagSol, bagUsdc);
   const feeScope = input.isFeeShared ? "shared" : "all their coins";
+  // Bag context sits after the cashout; it gives way to the linked-wallet sales when those exist.
+  let context: string | null = null;
+  const linkedPart = (input.linkedSoldUsd ?? 0) >= 1 && (input.linkedWalletCount ?? 0) > 0
+    ? `${formatMoney(input.linkedSoldUsd!, currency, fxRate)} sold by ${input.linkedWalletCount === 1 ? "a wallet" : `${input.linkedWalletCount} wallets`} the dev sent tokens to`
+    : null;
 
   if (hasFees && hasBagSales) {
     const total = feeUsd !== null && bagUsd !== null
@@ -185,8 +196,7 @@ function buildSummary(input: CutVerdictInput, verdict: CutVerdict): string {
     parts.push(`Dev cashed out ${bound}${total}: ${feeAmt} fees (${feeScope}) + ${bagAmt} selling this bag`);
   } else if (hasFees) {
     parts.push(`Dev cashed out ${bound}${feeAmt} in creator fees (${feeScope})`);
-    const bagNote = buildBagContext(input);
-    if (bagNote) parts.push(bagNote);
+    context = buildBagContext(input);
   } else if (hasBagSales) {
     parts.push(`Dev cashed out ${bound}${bagAmt} selling this bag`);
     if (input.isCashbackCoin) parts.push("fees route to traders");
@@ -201,8 +211,10 @@ function buildSummary(input: CutVerdictInput, verdict: CutVerdict): string {
       parts.push(`${formatMoney(input.unclaimedUsd, currency, fxRate)} unclaimed in vault`);
     }
     const bagNote = buildBagContext(input);
-    if (bagNote && bagNote !== "hasn't sold this bag") parts.push(bagNote);
+    if (bagNote && bagNote !== "hasn't sold this bag") context = bagNote;
   }
+  if (linkedPart) parts.push(linkedPart);
+  else if (context) parts.push(context);
 
   if (input.priceDropFromPeakPct !== null) {
     if (input.priceDropFromPeakPct <= -1) {
@@ -262,9 +274,11 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
     const feeLine = usd(CUT_THRESHOLDS.FARMER_FEES_USD).replace(/\.00$/, "");
     if (tookMeaningfulFees) {
       reasons.push(
-        exactUsd !== null
-          ? `Cashed out ${usd(exactUsd)} onchain (line: ${feeLine})`
-          : `~${usd(feeSignalUsd)} est. creator fees on this coin (line: ${feeLine})`,
+        exactUsd === null
+          ? `~${usd(feeSignalUsd)} est. creator fees on this coin (line: ${feeLine})`
+          : (input.linkedSoldUsd ?? 0) >= 1
+            ? `Cashed out ${usd(exactUsd)} incl. ${usd(input.linkedSoldUsd!)} sold by wallets the dev sent tokens to (line: ${feeLine})`
+            : `Cashed out ${usd(exactUsd)} onchain (line: ${feeLine})`,
       );
     }
     if (dumpedBag) {

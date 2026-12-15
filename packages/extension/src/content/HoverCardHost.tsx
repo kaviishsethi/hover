@@ -162,7 +162,7 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     {token && <TokenRow data={data} />}
     {data.kind === "ambiguous" && <AlternateList data={data} alternates={copycat.alternates.slice(0, 4)} onInspect={onInspectAddress} />}
     <CopycatStrip data={data} onInspect={onInspectAddress} />
-    {solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} />}
+    {solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} proxyUrl={proxyUrl} />}
     {token && <Facts data={data} />}
     {solanaToken && token && (
       <div className="section action" ref={actionRef}>
@@ -308,11 +308,12 @@ function formatExactTake(
   return `${prefix}${formatSol(s)}${usd !== null && s > 0 ? ` (${money(usd)})` : ""}`;
 }
 
-function TheCut({ mint, symbol, currency, services }: {
+function TheCut({ mint, symbol, currency, services, proxyUrl }: {
   mint: string;
   symbol: string | null;
   currency: TokenCardData["currency"];
   services: HoverServices;
+  proxyUrl: string;
 }) {
   const [state, setState] = useState<CutLoadState>({ status: "loading" });
   const [open, setOpen] = useState(false);
@@ -384,6 +385,8 @@ function TheCut({ mint, symbol, currency, services }: {
               mint,
               summary: cut.summary,
               verdictLabel: cut.verdictLabel,
+              // Only a public (https) proxy can serve a receipt page other people can open.
+              receiptUrl: proxyUrl.startsWith("https://") ? `${proxyUrl}/?mint=${encodeURIComponent(mint)}` : undefined,
             }))}
           >
             {replyCopy === "copied" ? "Copied" : replyCopy === "failed" ? "Couldn't copy" : "Copy reply"}
@@ -429,6 +432,19 @@ function TheCut({ mint, symbol, currency, services }: {
                 <dt>Moved to other wallets</dt>
                 <dd className="num">{formatMovedPct(devBag.movedOutPct)}</dd>
               </div>
+              {devBag.linkedSoldUsd !== null && (
+                <div className="cut-row">
+                  <dt>
+                    Sold by wallets the dev sent tokens to
+                    {devBag.linkedWallets.map((wallet, i) => (
+                      <a key={wallet.address} className="cut-wallet" href={`https://solscan.io/account/${encodeURIComponent(wallet.address)}`} target="_blank" rel="noopener noreferrer">
+                        {i === 0 ? " " : ", "}{wallet.address.slice(0, 4)}…
+                      </a>
+                    ))}
+                  </dt>
+                  <dd className="num">{money(devBag.linkedSoldUsd)}</dd>
+                </div>
+              )}
               <div className="cut-row">
                 <dt>Fees this coin generated (est.)</dt>
                 <dd className="num">
@@ -463,6 +479,7 @@ function TheCut({ mint, symbol, currency, services }: {
               {vault.scanCapped ? ` (scanned last ${vault.scannedTxs.toLocaleString("en-US")} creator txs — lower bound)` : ""}.
               {" "}SOL is valued at CoinGecko's SOL price on the day of each cashout
               {cut.solPricing === "mixed" ? " (today's price where that history is unavailable)" : ""}.
+              {devBag.linkedSoldUsd !== null ? " Wallets the dev sent tokens to are matched onchain; their sales come from CoinGecko's top 50 sellers of this coin." : ""}
               {" "}Per-coin fees are estimated from CoinGecko daily volume.
             </p>
             <p className="pill" data-tone="neutral"><span className="dot" />Solana RPC + CoinGecko</p>

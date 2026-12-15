@@ -18,13 +18,13 @@
 
 Since pump.fun added creator fees, deployers earn a cut of every trade, so a dev can farm fees and sell their bag while the chart bleeds. Token checkers answer "is this contract safe?". None of them answer the question CT actually asks under a shill: **"what did the dev walk away with?"** **Hover** answers it on x.com. Hover any `$CASHTAG` or Solana token address and one compact card shows:
 
-1. **The Cut (pump.fun coins):** Hover reads the creator wallet onchain and adds up the exact creator-fee claims (SOL and USDC) and the exact proceeds from selling this coin's bag, kept apart from tokens moved to other wallets. One line, for example *"Dev cashed out $123.22K: $80.16K fees (all their coins) + $43.06K selling this bag · −73% from peak"*, then a one-word verdict. Open the breakdown to see *why*: each reason names the value and the line it crossed, with a link to an example claim transaction on Solscan.
+1. **The Cut (pump.fun coins):** Hover reads the creator wallet onchain and adds up the exact creator-fee claims (SOL and USDC) and the exact proceeds from selling this coin's bag, kept apart from tokens moved to other wallets. If the dev sent tokens to other wallets, Hover matches those wallets against CoinGecko's top sellers of the coin, which catches a dev selling through a side wallet. One line, for example *"Dev cashed out $123.22K: $80.16K fees (all their coins) + $43.06K selling this bag · −73% from peak"*, then a one-word verdict. Open the breakdown to see *why*: each reason names the value and the line it crossed, with a link to an example claim transaction on Solscan.
    - **Farmer**: down ≥70% from peak while the dev cashed out ≥$500 or sold ≥80% of their bag (or down ≥50% with both).
    - **Builder**: still trading (≥$5k/24h), not down 80%, dev kept at least half their bag.
    - **Ghost**: volume dried up (<$1k/24h).
    - **Too early** (under 24h or no data) or **Mixed** (signals disagree). Hover says so rather than guess.
 
-   Thresholds live once in [`packages/shared/src/cut.ts`](packages/shared/src/cut.ts). **Copy reply** turns the line into a receipt you can paste under the shill.
+   Thresholds live once in [`packages/shared/src/cut.ts`](packages/shared/src/cut.ts). **Copy reply** turns the line into a receipt you can paste under the shill. It ends with a link that opens that coin's card on the live demo, so anyone reading the reply can check it without installing anything.
 2. **Copycat warning on X:** catches ticker collisions and post-linked lookalikes before you buy. If a post writes `$BONK` alongside a fake contract address, Hover analyses the address in the post, flags *"This post links a copycat, not the main $BONK"*, and guards the Buy button.
 
 Plus everything a newcomer needs in plain English:
@@ -39,7 +39,7 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 
 ## Try it
 
-**Live, no install:** open **[proxy-production-1626b4c0.up.railway.app](https://proxy-production-1626b4c0.up.railway.app)**. It is a mock X timeline running on live mainnet data. Hover (or tap on mobile) any `$TICKER` or mint, or paste your own into the bar at the top. The first two posts are a real pump.fun Farmer and Builder.
+**Live, no install:** open **[proxy-production-1626b4c0.up.railway.app](https://proxy-production-1626b4c0.up.railway.app)**. It is a mock X timeline running on live mainnet data. Hover (or tap on mobile) any `$TICKER` or mint, or paste your own into the bar at the top. The first two posts are two real pump.fun coins. Links in the form `/?mint=<address>` open straight to that coin's card.
 
 **Locally in 60 seconds** (Node.js 22+ and npm; no API key needed):
 
@@ -107,6 +107,7 @@ CoinGecko powers token discovery, pricing, security metadata, and historical vol
 | `GET /onchain/networks/solana/pools/{address}` | Resolves a pool address linked in a tweet back to its base token mint. |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/day?aggregate=1&limit=1000&currency=usd` | **The Cut:** up to 1,000 daily OHLCV candles on `pump-fun` and `pumpswap` pools to compute lifetime volume, daily peak price, drawdown from peak, and estimated per-coin creator fees. |
 | `GET /onchain/networks/solana/tokens/{address}/info` | Mint/freeze authority, `is_honeypot`, `gt_verified`, `gt_score`, holder count, and top-10 share. |
+| `GET /onchain/networks/solana/tokens/{address}/top_traders?traders=50&sort=total_sell_usd_desc` | **The Cut:** the coin's top 50 sellers. Any of them that received this coin straight from the creator wallet (matched onchain) is shown as *sold by a wallet the dev sent tokens to*, and its sales count toward the dev's cashout. |
 | `GET /onchain/networks/solana/tokens/{address}/top_holders?holders=10` | Top-10 holder concentration (falls back gracefully to `/info` on 401/403). |
 
 **Why there is a proxy (`packages/proxy`):** anything shipped inside a browser extension can be extracted, so the extension ships **no API keys**. It talks only to the Hover proxy:
@@ -147,7 +148,7 @@ Fetched asynchronously after the main card renders (so it never blocks or breaks
 
 ### Exact vs. Estimated Numbers in The Cut
 
-The headline line of **The Cut** is always built from **exact on-chain facts** — never from estimates:
+The headline line of **The Cut** is built from **exact on-chain facts**, plus CoinGecko-reported sales by wallets the dev sent tokens to. It never uses estimates:
 
 - **Exact (on-chain, headline):**
   - **Fee claims cashed out (creator-wide):** sum of SOL, WSOL, and USDC/USDT the creator wallet actually received in Pump.fun (`collect_creator_fee` / `v2`, `distribute_creator_fees` / `v2`) and PumpSwap (`collect_coin_creator_fee`) transactions. Pump.fun creator vaults are keyed by creator, so fee claims are explicitly labelled *(all their coins)* (or *(shared)* for fee-shared coins).
@@ -155,6 +156,7 @@ The headline line of **The Cut** is always built from **exact on-chain facts** �
   - **Moved to other wallets (this coin):** tokens transferred out to other wallets or lockers without receiving SOL/stablecoin proceeds are counted separately in the breakdown and never inflated into sale proceeds.
   - **Dollar values:** each claim and sale's SOL is converted at CoinGecko's SOL/USD for the day of that transaction; USDC/USDT count at face value. Only days outside CoinGecko's available history fall back to today's price, and the breakdown says so.
   - **Lower bounds vs. complete scans:** if the creator-history scan reaches the creator's first transaction, totals are shown as exact (`Dev cashed out 284 SOL...`). If it hits the page cap (1,000 txs on Helius, 20 fetched txs on public RPC) or time budget, totals are prefixed with **`≥`** and the breakdown reports `Scanned last N txs (≥)`. Hover never extrapolates.
+- **Wallets the dev sent tokens to (headline when present):** the wallets come from the creator's own transfers onchain; what they sold comes from CoinGecko's `top_traders` (top 50 sellers). This is CoinGecko-reported, not an onchain sum, so the breakdown says so and links each wallet on Solscan. Wallets outside the top 50 are not counted, so it can only understate.
 - **Exact (on-chain, breakdown):** `Unclaimed in vaults` (bonding-curve PDA lamports minus rent + PumpSwap WSOL and USDC vault ATAs) and current creator token holding %.
 - **Estimated (breakdown only, visibly labelled `est.`):** `Fees this coin generated (est.)` multiplies each CoinGecko daily OHLCV candle's volume on the coin's `pump-fun` and canonical `pumpswap` pools by the matching on-chain Pump.fun `FeeConfig` creator-fee tier for that day's market cap. It provides per-coin context in the breakdown (never the headline), and pre-May-2025 Raydium-migrated coins and cashback coins never have creator fees fabricated.
 

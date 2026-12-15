@@ -59,6 +59,19 @@ describe("evaluateCutVerdict", () => {
     ]);
   });
 
+  it("puts sales by wallets the dev sent tokens to in the headline and the Farmer reason", () => {
+    const res = evaluateCutVerdict(base({
+      claimedSol: 2, claimedUsd: 300, soldSol: 0, soldUsd: 0,
+      linkedSoldUsd: 104_600, linkedWalletCount: 1,
+      devSoldPct: 30, devCurrentHoldingPct: 1.5, priceDropFromPeakPct: -75,
+    }));
+    expect(res.verdict).toBe("farmer");
+    expect(res.summary).toBe(
+      "Dev cashed out $300.00 in creator fees (all their coins) · $104.6K sold by a wallet the dev sent tokens to · −75% from peak",
+    );
+    expect(res.reasons[0]).toBe("Cashed out $104.9K incl. $104.6K sold by wallets the dev sent tokens to (line: $500)");
+  });
+
   it("omits ≥ on the headline when the creator history scan is complete", () => {
     const res = evaluateCutVerdict(base({
       claimedSol: 230,
@@ -354,6 +367,14 @@ describe("formatCutReply", () => {
     expect(withoutSymbol).toBe(
       `The Cut: Under 24h old · Dev cashed out 0 SOL → Too early. Check: https://solscan.io/token/${mint}`,
     );
+  });
+
+  it("links the no-install receipt page instead of Solscan when one is available", () => {
+    const reply = formatCutReply({
+      symbol: "RUGGY", mint: "M1nt", summary: "Dev cashed out $4.5K", verdictLabel: "Farmer",
+      receiptUrl: "https://hover.example/?mint=M1nt",
+    });
+    expect(reply).toBe("$RUGGY, The Cut: Dev cashed out $4.5K → Farmer. Receipt: https://hover.example/?mint=M1nt");
   });
 
   it("handles blank summaries without dangling punctuation", () => {

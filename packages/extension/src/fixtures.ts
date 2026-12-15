@@ -225,8 +225,11 @@ function makeCutFixture(
     sellCount: number;
     movedOutPct: number;
     movedOutCount: number;
+    linked?: { address: string; soldUsd: number }[];
   },
 ): CutData {
+  const linked = opts.linked ?? [];
+  const linkedSoldUsd = linked.length > 0 ? linked.reduce((sum, w) => sum + w.soldUsd, 0) : null;
   const solUsd = 145;
   const claimedUsdc = opts.claimedUsdc ?? 0;
   const unclaimedUsdc = opts.unclaimedUsdc ?? 0;
@@ -258,6 +261,8 @@ function makeCutFixture(
     movedOutPct: opts.movedOutPct,
     scanCapped,
     scannedTxs,
+    linkedSoldUsd,
+    linkedWalletCount: linked.length,
     devCurrentHoldingPct: opts.currentHoldingPct,
     devSoldPct: opts.soldPct,
     currency: "usd",
@@ -306,6 +311,8 @@ function makeCutFixture(
       sellCount: opts.sellCount,
       movedOutPct: opts.movedOutPct,
       movedOutCount: opts.movedOutCount,
+      linkedSoldUsd,
+      linkedWallets: linked,
     },
     links: {
       creatorSolscanUrl: `https://solscan.io/account/${creator}`,
@@ -344,6 +351,7 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
   sellCount: 8,
   movedOutPct: 1.9,
   movedOutCount: 2,
+  linked: [{ address: "6QVkV5EuQ3pVyjfENc2tUqR3jT5HsBHEjqSLUoEjAHa4", soldUsd: 18_400 }],
 });
 
 export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
@@ -452,6 +460,7 @@ export function cutFixture(mint: string): CutData {
       currentHoldingPct: null, launchBuyPct: null, soldPct: null,
       soldSol: null, soldUsdc: null, soldUsd: null, sellCount: 0,
       movedOutPct: null, movedOutCount: 0,
+      linkedSoldUsd: null, linkedWallets: [],
     },
     links: {
       creatorSolscanUrl: null,

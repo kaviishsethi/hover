@@ -169,6 +169,19 @@ export class CoinGeckoClient {
       `${network}/tokens/${encodeURIComponent(address)}/top_holders?holders=10`, [401, 403, 404], 300_000);
   }
 
+  /**
+   * Top 50 traders of a token by USD sold. Contract: CoinGecko onchain top_traders covers only the top N
+   * wallets for the chosen sort, values trades in USD at trade time, and may be unavailable on lower plans
+   * (401/403 resolve to null so callers simply omit the signal).
+   */
+  getTopSellers(address: string) {
+    return this.get<{ data?: { attributes?: { traders?: { address?: string; total_sell_usd?: Numeric; total_buy_usd?: Numeric }[] } } }>(
+      `${network}/tokens/${encodeURIComponent(address)}/top_traders?traders=50&sort=total_sell_usd_desc`,
+      [401, 403, 404],
+      300_000,
+    );
+  }
+
   private simplePrice() {
     return this.get<{ "usd-coin"?: Rates; solana?: Rates }>(
       `/simple/price?ids=usd-coin,solana&vs_currencies=${currencies}`);

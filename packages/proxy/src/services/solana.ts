@@ -132,9 +132,26 @@ export interface CreatorBagSummary {
   sellCount: number;
   movedOutRaw: bigint;
   movedOutCount: number;
+  /** Other wallets whose balance of this mint rose in the creator's move-out (non-sale) transactions. */
+  recipients: Set<string>;
   exampleSellSig: string | null;
   scanCapped: boolean;
   scannedTxs: number;
+}
+
+/** Owners other than `creator` whose balance of `mint` increased in this transaction. */
+function mintRecipients(tx: RpcTransaction, mint: string, creator: string): string[] {
+  const sum = (list: RpcTokenBalance[] | undefined) => {
+    const byOwner = new Map<string, bigint>();
+    for (const b of list ?? []) {
+      if (b.mint !== mint || !b.owner || b.owner === creator || !b.uiTokenAmount?.amount) continue;
+      byOwner.set(b.owner, (byOwner.get(b.owner) ?? 0n) + BigInt(b.uiTokenAmount.amount));
+    }
+    return byOwner;
+  };
+  const pre = sum(tx.meta?.preTokenBalances);
+  const post = sum(tx.meta?.postTokenBalances);
+  return [...post].filter(([owner, amount]) => amount > (pre.get(owner) ?? 0n)).map(([owner]) => owner);
 }
 
 function utcDay(blockTime: number | null | undefined): string {
@@ -304,6 +321,7 @@ function emptyBagSummary(scanCapped: boolean, scannedTxs: number): CreatorBagSum
     sellCount: 0,
     movedOutRaw: 0n,
     movedOutCount: 0,
+    recipients: new Set(),
     exampleSellSig: null,
     scanCapped,
     scannedTxs,
@@ -341,6 +359,7 @@ export function summarizeCreatorHistory(
     sellCount: number;
     movedOutRaw: bigint;
     movedOutCount: number;
+    recipients: Set<string>;
     bestSellSig: string | null;
     bestSellScore: number;
   }>();
@@ -357,6 +376,7 @@ export function summarizeCreatorHistory(
         sellCount: 0,
         movedOutRaw: 0n,
         movedOutCount: 0,
+        recipients: new Set(),
         bestSellSig: null,
         bestSellScore: -1,
       };
@@ -445,6 +465,7 @@ export function summarizeCreatorHistory(
           const bag = getBag(mint);
           bag.movedOutRaw += outRaw;
           bag.movedOutCount++;
+          for (const owner of mintRecipients(tx, mint, creator)) bag.recipients.add(owner);
         }
       }
     }
@@ -462,6 +483,7 @@ export function summarizeCreatorHistory(
       sellCount: entry.sellCount,
       movedOutRaw: entry.movedOutRaw,
       movedOutCount: entry.movedOutCount,
+      recipients: entry.recipients,
       exampleSellSig: entry.bestSellSig,
       scanCapped,
       scannedTxs,

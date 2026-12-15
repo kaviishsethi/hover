@@ -265,4 +265,18 @@ form?.addEventListener("submit", event => {
   input.value = "";
 });
 
+// Receipt links (?mint=<address>, from "Copy reply"): post that coin at the top and open its card.
+const receiptMint = params.get("mint");
+if (receiptMint && isValidSolanaAddress(receiptMint) && form && input) {
+  input.value = receiptMint;
+  form.requestSubmit();
+  let frames = 0;
+  const openCard = () => {
+    const target = document.querySelector<HTMLElement>(`[data-hover-query="${receiptMint}"]`);
+    if (target) target.click();
+    else if (frames++ < 120) requestAnimationFrame(openCard);
+  };
+  requestAnimationFrame(openCard);
+}
+
 apply();

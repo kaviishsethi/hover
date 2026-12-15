@@ -263,6 +263,7 @@ export class CutService {
           currentHoldingPct: null, launchBuyPct: null, soldPct: null,
           soldSol: null, soldUsdc: null, soldUsd: null, sellCount: 0,
           movedOutPct: null, movedOutCount: 0,
+          linkedSoldUsd: null, linkedWallets: [],
         },
         links: {
           creatorSolscanUrl: null,
@@ -286,6 +287,7 @@ export class CutService {
     const ammVaultUsdcAta = vaultOwner ? deriveAmmCreatorVaultAta(vaultOwner, USDC_MINT).toBase58() : null;
     const directCreatorWallet = !isFeeShared ? parsed.creator : null;
     const solDailyPromise = this.cg.getSolUsdDaily().catch(() => new Map<string, number>());
+    const topSellersPromise = this.cg.getTopSellers(mint).catch(() => null);
 
     const [
       tokenRes,
@@ -476,6 +478,16 @@ export class CutService {
     const scanCapped = fees?.scanCapped ?? false;
     const scannedTxs = fees?.scannedTxs ?? 0;
 
+    // Wallets that received this coin straight from the creator (onchain), matched against CoinGecko's
+    // top 50 sellers of the coin: catches a dev selling through other wallets instead of their own.
+    const recipients = bag?.recipients ?? new Set<string>();
+    const topSellers = recipients.size > 0 ? (await topSellersPromise)?.data?.attributes?.traders ?? [] : [];
+    const linkedWallets = topSellers
+      .map(t => ({ address: t.address ?? "", soldUsd: numeric(t.total_sell_usd) ?? 0 }))
+      .filter(t => recipients.has(t.address) && t.soldUsd >= 1)
+      .sort((a, b) => b.soldUsd - a.soldUsd);
+    const linkedSoldUsd = linkedWallets.length > 0 ? linkedWallets.reduce((sum, w) => sum + w.soldUsd, 0) : null;
+
     const verdict = evaluateCutVerdict({
       creator: parsed.creator,
       isCashbackCoin: parsed.isCashbackCoin,
@@ -495,6 +507,8 @@ export class CutService {
       movedOutPct,
       scanCapped,
       scannedTxs,
+      linkedSoldUsd,
+      linkedWalletCount: linkedWallets.length,
       devCurrentHoldingPct: currentHoldingPct,
       devSoldPct: soldPct,
       currency,
@@ -550,6 +564,8 @@ export class CutService {
         sellCount: bag?.sellCount ?? 0,
         movedOutPct,
         movedOutCount: bag?.movedOutCount ?? 0,
+        linkedSoldUsd,
+        linkedWallets: linkedWallets.slice(0, 3),
       },
       links: {
         creatorSolscanUrl: creatorWallet ? `https://solscan.io/account/${encodeURIComponent(creatorWallet)}` : null,

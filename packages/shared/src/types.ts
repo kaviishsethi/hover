@@ -199,6 +199,9 @@ export interface CutData {
     sellCount: number;
     movedOutPct: number | null;
     movedOutCount: number;
+    /** USD sold, per CoinGecko top traders (top 50 sellers), by wallets that received this coin directly from the creator. */
+    linkedSoldUsd: number | null;
+    linkedWallets: { address: string; soldUsd: number }[];
   };
   links: {
     creatorSolscanUrl: string | null;
