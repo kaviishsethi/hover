@@ -2,9 +2,9 @@
   <img src="brand/logo.svg" width="48" height="48" alt="Hover logo">
 </p>
 
-<h1 align="center">Hover — Token checks &amp; The Cut on X</h1>
+<h1 align="center">Hover — What the pump.fun dev cashed out, right on X</h1>
 
-<p align="center"><b>Know what a token is — and what the dev took — right where you found it on X.</b></p>
+<p align="center"><b>Hover a coin on X and see, from the chain, exactly what its dev cashed out while holders bled.</b></p>
 
 <p align="center">Chrome extension (Manifest V3) · CoinGecko API · Solana · Built for the Consumer Apps track of <i>Long Tail: a CoinGecko API Hackathon on Solana</i></p>
 
@@ -14,16 +14,16 @@
 
 ## What it does
 
-People discover Solana tokens on X. Checking one usually means copying an address, opening three sites, and decoding jargon. **Hover** puts the check directly on x.com — hover any `$CASHTAG` or Solana token address and one compact card answers the two things nobody else shows at the moment of the shill:
+Since pump.fun added creator fees, deployers earn a cut of every trade, so a dev can farm fees and sell their bag while the chart bleeds. Token checkers answer "is this contract safe?". None of them answer the question CT actually asks under a shill: **"what did the dev walk away with?"** **Hover** answers it on x.com. Hover any `$CASHTAG` or Solana token address and one compact card shows:
 
-1. **Copycat warning on X:** catches ticker collisions and post-linked lookalikes before you buy. If a post writes `$BONK` alongside a fake contract address, Hover analyses the address in the post, flags *"This post links a copycat, not the main $BONK"*, and guards the Buy button.
-2. **The Cut (for pump.fun coins):** since pump.fun added creator fees, deployers earn a cut on every trade — so many devs farm fees while holders bleed. Hover detects pump.fun launches on-chain and answers *"What did the dev take, and what did holders get?"* in one glanceable line with a one-word verdict:
-   - **Farmer**: price collapsed ≥70% from peak while the dev earned real fees or dumped their bag.
-   - **Builder**: still trading (≥$5k/24h), not collapsed, dev kept most of their bag.
+1. **The Cut (pump.fun coins):** Hover reads the creator wallet onchain and adds up the exact creator-fee claims (SOL and USDC) and the exact proceeds from selling this coin's bag, kept apart from tokens moved to other wallets. One line, for example *"Dev cashed out $123.22K: $80.16K fees (all their coins) + $43.06K selling this bag · −73% from peak"*, then a one-word verdict. Open the breakdown to see *why*: each reason names the value and the line it crossed, with a link to an example claim transaction on Solscan.
+   - **Farmer**: down ≥70% from peak while the dev cashed out ≥$500 or sold ≥80% of their bag (or down ≥50% with both).
+   - **Builder**: still trading (≥$5k/24h), not down 80%, dev kept at least half their bag.
    - **Ghost**: volume dried up (<$1k/24h).
    - **Too early** (under 24h or no data) or **Mixed** (signals disagree). Hover says so rather than guess.
 
-   Thresholds live once in [`packages/shared/src/cut.ts`](packages/shared/src/cut.ts).
+   Thresholds live once in [`packages/shared/src/cut.ts`](packages/shared/src/cut.ts). **Copy reply** turns the line into a receipt you can paste under the shill.
+2. **Copycat warning on X:** catches ticker collisions and post-linked lookalikes before you buy. If a post writes `$BONK` alongside a fake contract address, Hover analyses the address in the post, flags *"This post links a copycat, not the main $BONK"*, and guards the Buy button.
 
 Plus everything a newcomer needs in plain English:
 
@@ -74,7 +74,7 @@ Query parameters on the demo page (`/` or `packages/extension/sandbox-dist/index
 
 ## Screenshots
 
-**The Cut** on a pump.fun coin a caller is shilling: what the dev earned, whether they sold, the verdict, and a one-click **Copy reply** receipt.
+**The Cut** on a pump.fun coin a caller is shilling: the dev's exact cashout, the verdict and why, and a one-click **Copy reply** receipt.
 
 ![Hover The Cut card on live mainnet data: dev cashed out $123.22K ($80.16K creator fees + $43.06K selling this bag), −73% from peak, Farmer, with the onchain breakdown open](docs/images/the-cut.png)
 
