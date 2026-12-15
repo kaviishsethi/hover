@@ -238,17 +238,25 @@ export class CutService {
     const others = [...launchedMints].filter(([m]) => m !== mint);
     if (others.length === 0) return null;
     const dayAgoSec = Date.now() / 1000 - CUT_THRESHOLDS.MIN_AGE_HOURS * 3600;
-    const checked = others
-      .filter(([, launchedAt]) => launchedAt !== null && launchedAt <= dayAgoSec)
-      .slice(0, OTHER_LAUNCHES_CHECK_LIMIT)
-      .map(([m]) => m);
-    if (checked.length === 0) return { total: others.length, checked: 0, dead: 0, noData: 0 };
+    const dayOld = others
+      .filter((entry): entry is [string, number] => entry[1] !== null && entry[1] <= dayAgoSec)
+      .slice(0, OTHER_LAUNCHES_CHECK_LIMIT);
+    const checked = dayOld.map(([m]) => m);
+    if (checked.length === 0) return { total: others.length, checked: 0, dead: 0, noData: 0, recent: [] };
     const res = await this.cg.getSolanaTokensMulti(checked).catch(() => null);
     if (!res) return null;
-    const volumeByMint = new Map((res.data ?? []).map(t => [t.attributes.address ?? t.id?.replace(/^solana_/, "") ?? "", numeric(t.attributes.volume_usd?.h24)]));
-    const known = checked.filter(m => volumeByMint.get(m) != null);
-    const dead = known.filter(m => volumeByMint.get(m)! < CUT_THRESHOLDS.GHOST_VOL_24H_USD).length;
-    return { total: others.length, checked: known.length, dead, noData: checked.length - known.length };
+    const byMint = new Map((res.data ?? []).map(t => [t.attributes.address ?? t.id?.replace(/^solana_/, "") ?? "", t.attributes]));
+    const volumeOf = (m: string) => numeric(byMint.get(m)?.volume_usd?.h24);
+    const known = checked.filter(m => volumeOf(m) !== null);
+    const dead = known.filter(m => volumeOf(m)! < CUT_THRESHOLDS.GHOST_VOL_24H_USD).length;
+    const recent = dayOld.slice(0, 5).map(([address, launchedAt]) => ({
+      address,
+      name: byMint.get(address)?.name ?? null,
+      symbol: byMint.get(address)?.symbol ?? null,
+      launchedAt,
+      volume24hUsd: volumeOf(address),
+    }));
+    return { total: others.length, checked: known.length, dead, noData: checked.length - known.length, recent };
   }
 
   private async computeCut(mint: string, currency: CurrencyCode): Promise<CutData> {

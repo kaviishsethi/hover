@@ -159,7 +159,7 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     return () => pinRef.current(false);
   }, [swapOpen]);
 
-  const cut = solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} proxyUrl={proxyUrl} />;
+  const cut = solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} proxyUrl={proxyUrl} onInspect={onInspectAddress} />;
   const cutFirst = data.verdict !== "copycat";
   return <>
     {token && <TokenRow data={data} />}
@@ -178,6 +178,14 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     )}
     {data.kind === "non-solana" && <p className="section read-only">Not on Solana · View only</p>}
   </>;
+}
+
+/** "3d ago", "5w ago", "4mo ago" from a launch blockTime (seconds). */
+function launchAge(launchedAtSec: number): string {
+  const days = Math.max(1, Math.floor((Date.now() / 1000 - launchedAtSec) / 86_400));
+  if (days < 14) return `${days}d ago`;
+  if (days < 60) return `${Math.floor(days / 7)}w ago`;
+  return `${Math.floor(days / 30)}mo ago`;
 }
 
 /** Same layout hint The Cut's loading state uses: a pump.fun mint that isn't flagged as a copycat. */
@@ -317,12 +325,13 @@ function formatExactTake(
   return `${prefix}${formatSol(s)}${usd !== null && s > 0 ? ` (${money(usd)})` : ""}`;
 }
 
-function TheCut({ mint, symbol, currency, services, proxyUrl }: {
+function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
   mint: string;
   symbol: string | null;
   currency: TokenCardData["currency"];
   services: HoverServices;
   proxyUrl: string;
+  onInspect: (address: string, label?: string) => void;
 }) {
   const [state, setState] = useState<CutLoadState>({ status: "loading" });
   const [open, setOpen] = useState(false);
@@ -496,6 +505,25 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
                 </dd>
               </div>
             </dl>
+            {vault.otherLaunches && vault.otherLaunches.recent.length > 0 && (
+              <div className="cut-launches">
+                <p className="cut-why-title">Their recent launches</p>
+                <ul>
+                  {vault.otherLaunches.recent.map(launch => (
+                    <li key={launch.address}>
+                      <button type="button" className="cut-launch" onClick={() => onInspect(launch.address, launch.name ?? undefined)}>
+                        <span className="cut-launch-name">{launch.symbol ? `$${launch.symbol.toUpperCase()}` : truncateAddress(launch.address)}</span>
+                        <span className="cut-launch-meta num">
+                          {launchAge(launch.launchedAt)} · {launch.volume24hUsd === null
+                            ? "no CoinGecko data"
+                            : `${formatCurrency(launch.volume24hUsd * fxRate, cut.currency, { compact: true })} traded 24h`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <p className="cut-note">
               Fee claims, bag sales, and unclaimed vaults are exact onchain totals
               {vault.scanCapped ? ` (scanned last ${vault.scannedTxs.toLocaleString("en-US")} creator txs — lower bound)` : ""}.

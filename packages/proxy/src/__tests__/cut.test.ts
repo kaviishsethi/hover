@@ -630,7 +630,9 @@ describe("/api/cut route", () => {
     });
     const body = await (await app.request(`/api/cut?mint=${LIVE_MINT}`)).json();
     expect(body.vault.launchedCoins).toBe(3);
-    expect(body.vault.otherLaunches).toEqual({ total: 2, checked: 1, dead: 0, noData: 1 });
+    expect(body.vault.otherLaunches).toMatchObject({ total: 2, checked: 1, dead: 0, noData: 1 });
+    expect(body.vault.otherLaunches.recent.map((l: { address: string; volume24hUsd: number | null }) => [l.address, l.volume24hUsd]))
+      .toEqual([[PNUT_MINT, 50_000], [OTHER_WALLET, null]]);
     expect(body.summary).toContain("$3K fees (all 3 of their launches)");
   });
 

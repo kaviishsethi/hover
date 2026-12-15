@@ -222,6 +222,10 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
   expect(screen.getByText("Unclaimed in vaults")).toBeTruthy();
   expect(screen.getByText("Scan coverage")).toBeTruthy();
   expect(screen.getByText("Scanned last 1,000 txs (≥)")).toBeTruthy();
+  // The dev's recent launches are listed and each opens in Hover.
+  expect(screen.getByText("Their recent launches")).toBeTruthy();
+  expect(screen.getByText("3d ago · $410.00 traded 24h")).toBeTruthy();
+  expect(screen.getByText("2w ago · no CoinGecko data")).toBeTruthy();
   // Sample data never links made-up activity to a real wallet or a fake signature.
   expect(screen.queryByRole("link", { name: "Dev wallet" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Claim tx" })).toBeNull();

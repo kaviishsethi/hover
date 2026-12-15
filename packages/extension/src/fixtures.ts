@@ -218,7 +218,7 @@ function makeCutFixture(
     scanCapped?: boolean;
     scannedTxs?: number;
     launchedCoins?: number;
-    otherLaunches?: { total: number; checked: number; dead: number; noData: number };
+    otherLaunches?: CutData["vault"]["otherLaunches"];
     currentHoldingPct: number;
     launchBuyPct: number;
     soldPct: number;
@@ -352,7 +352,14 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
   scanCapped: true,
   scannedTxs: 1000,
   launchedCoins: 9,
-  otherLaunches: { total: 8, checked: 8, dead: 7, noData: 0 },
+  otherLaunches: {
+    total: 8, checked: 8, dead: 7, noData: 0,
+    // Sample launches with made-up addresses.
+    recent: [
+      { address: "WKKkN9oXB7a29wf7s9QdA3BFYzckaT7EczttiHJhpc1u", name: "Sample Two", symbol: "SAMPL2", launchedAt: Math.floor(Date.now() / 1000) - 3 * 86_400, volume24hUsd: 410 },
+      { address: "iPfXRgewtTuQdYzEyrm2g7LtEZfocZWp1FGRwJWdakCe", name: "Sample One", symbol: "SAMPL1", launchedAt: Math.floor(Date.now() / 1000) - 20 * 86_400, volume24hUsd: null },
+    ],
+  },
   currentHoldingPct: 0,
   launchBuyPct: 6.4,
   soldPct: 100,

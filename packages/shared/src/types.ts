@@ -179,7 +179,14 @@ export interface CutData {
     /** Coins the creator wallet launched itself on pump.fun within the scan; null when this coin's launch isn't among them. */
     launchedCoins: number | null;
     /** The dev's other launches: total; of the latest 30 over a day old, how many CoinGecko has data for (checked), how many of those are dead, and how many it has no data for. */
-    otherLaunches: { total: number; checked: number; dead: number; noData: number } | null;
+    otherLaunches: {
+      total: number;
+      checked: number;
+      dead: number;
+      noData: number;
+      /** Up to 5 most recent of the checked launches, newest first; volume24hUsd null = no CoinGecko data. */
+      recent: { address: string; name: string | null; symbol: string | null; launchedAt: number; volume24hUsd: number | null }[];
+    } | null;
   };
   /** Per-coin estimated fees & market history from CoinGecko OHLCV × Pump.fun fee tiers. */
   coin: {
