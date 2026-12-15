@@ -35,6 +35,17 @@ Plus everything a newcomer needs in plain English:
 
 Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 
+**Where each line of The Cut comes from**
+
+| Line on the card | Source |
+|---|---|
+| Fee claims and bag sales (amounts) | Solana: the dev wallet's own transactions |
+| What those amounts were worth in dollars | CoinGecko: SOL price on the day of each cashout |
+| Sold by wallets the dev sent tokens to | Solana finds the wallets; CoinGecko `top_traders` says what they sold |
+| Drop from peak, and the verdict's volume lines | CoinGecko: daily candles and 24h volume |
+| **Buyers** line | CoinGecko: daily candles across every pool |
+| **Track record** line | Solana finds the dev's launches; CoinGecko says which are dead |
+
 ---
 
 ## Try it
