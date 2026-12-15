@@ -6,7 +6,7 @@
 
 <p align="center"><b>Hover a coin on X and see what its dev cashed out, where buyers stand, and what happened to the dev's other coins.</b></p>
 
-<p align="center"><b><a href="https://proxy-production-1626b4c0.up.railway.app">Try it live, no install</a></b> · <a href="https://github.com/kaviishsethi/hover">Source</a></p>
+<p align="center"><b><a href="#install-the-extension-recommended">Install the extension</a></b> (1 minute, no build) · <a href="https://proxy-production-1626b4c0.up.railway.app">No-install backup demo</a></p>
 
 <p align="center">Chrome extension (Manifest V3) · CoinGecko API · Solana · Built for the Consumer Apps track of <i>Long Tail: a CoinGecko API Hackathon on Solana</i></p>
 
@@ -53,15 +53,34 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 
 ## Try it
 
-**Live, no install:** open **[proxy-production-1626b4c0.up.railway.app](https://proxy-production-1626b4c0.up.railway.app)**. It is a mock X timeline running on live mainnet data. Hover (or tap on mobile) any `$TICKER` or mint, or paste your own into the bar at the top. The first two posts are two real pump.fun coins. Links in the form `/?mint=<address>` open straight to that coin's card.
+### Install the extension (recommended)
 
-**Locally in 60 seconds** (Node.js 22+ and npm; no API key needed):
+Hover is built for X, so install it and use it on x.com. It takes a minute and needs no Node.js and no API key.
+
+1. Download **[hover-extension.zip](https://github.com/kaviishsethi/hover/releases/latest/download/hover-extension.zip)** and unzip it.
+2. Open `chrome://extensions` (works in Chrome, Brave, Edge and Arc), turn on **Developer mode**, click **Load unpacked** and pick the unzipped `hover-extension` folder.
+3. Open **x.com** (signed in) and hover any `$TICKER` or Solana token address in a post.
+
+Places to try it:
+
+- The post from the demo video: [x.com/mcpauld/status/2120457040908665083](https://x.com/mcpauld/status/2120457040908665083). Hover `$CBUCKS`.
+- Search X for any pump.fun contract address (they end in `pump`), for example `DtcicPCKTKeAh7TDEzTym3hXeoHAoMiBdYJhMYxZpump`. Open **Latest**, then hover the address in any result.
+
+The extension talks to the hosted Hover proxy, so nothing needs configuring.
+
+### Backup: no-install demo
+
+Only if you can't install extensions: **[proxy-production-1626b4c0.up.railway.app](https://proxy-production-1626b4c0.up.railway.app)** is a mock X timeline running on the same live mainnet data. Hover (or tap on mobile) any `$TICKER` or mint, or paste your own into the bar at the top. Links in the form `/?mint=<address>` open straight to that coin's card.
+
+### Build from source
+
+Node.js 22+ and npm. This runs the proxy and the demo page locally:
 
 ```bash
 git clone https://github.com/kaviishsethi/hover.git && cd hover && npm install && npm run demo
 ```
 
-Open **`http://localhost:8787`** — hover (or tap on mobile) any `$TICKER` or Solana mint, or paste your own into the bar at the top. Without `COINGECKO_API_KEY`, it opens with offline sample data; add a free CoinGecko Demo (or Pro) key to `.env.local` and restart for live mainnet data. One line needs a paid CoinGecko plan: sales by wallets the dev sent tokens to come from `top_traders`, which is Analyst plan and up. On a Demo key that line is left out and the rest of the card works.
+Open **`http://localhost:8787`**. Without `COINGECKO_API_KEY` it uses offline sample data. For live mainnet data, add a free CoinGecko Demo (or Pro) key and restart. One line needs a paid CoinGecko plan: sales by wallets the dev sent tokens to come from `top_traders`, which is Analyst plan and up. On a Demo key that line is left out and the rest of the card works.
 
 ```bash
 cp .env.example .env.local   # set COINGECKO_API_KEY=<your key>
@@ -69,11 +88,7 @@ cp .env.example .env.local   # set COINGECKO_API_KEY=<your key>
 
 For the full Cut, also set `HELIUS_API_KEY` (Helius's docs list no plan requirement for the method it uses). With it Hover scans up to 1,000 of the dev wallet's transactions. Without it, public RPC stops after the latest 20, and totals show as lower bounds (`≥`).
 
-**Install the Chrome extension on x.com:**
-
-1. Build the extension: `npm run build`
-2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `packages/extension/dist`.
-3. Open `https://x.com` and hover any `$TICKER` or Solana address. The extension uses the hosted proxy by default; to use your own, set **Proxy URL** in the Hover toolbar popup (e.g. `http://localhost:8787` with `npm run dev:proxy` running).
+To build the extension yourself, run `npm run build` and load `packages/extension/dist` as above. To point it at your own proxy, set **Proxy URL** in the Hover toolbar popup (e.g. `http://localhost:8787` with `npm run dev:proxy` running).
 
 <details>
 <summary>Environment variables (<code>.env.local</code>) &amp; standalone sandbox</summary>
@@ -100,7 +115,7 @@ The top screenshot is **The Cut** on a real X post, from the demo video (live ma
 |---|---|
 | ![Hover copycat warning: the post links a different token with the same ticker](docs/images/dark-copycat.png) | ![Hover established BONK card with Buy $10](docs/images/light-bonk.png) |
 
-These two use the sandbox's offline sample data; switch it to **Live proxy** for real mainnet numbers.
+These two use the demo page's offline sample data; switch it to **Live proxy** for real mainnet numbers.
 
 ---
 

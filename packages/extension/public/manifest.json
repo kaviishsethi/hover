@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Hover",
   "version": "0.1.0",
-  "description": "Know what a token is before you buy it, right where you found it on X. Data by CoinGecko API.",
+  "description": "Hover a coin on X to see what its pump.fun dev cashed out. Data by CoinGecko API.",
   "permissions": [
     "storage"
   ],

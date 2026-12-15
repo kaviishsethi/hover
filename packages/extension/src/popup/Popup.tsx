@@ -55,7 +55,7 @@ export function Popup({ send = sendBackground }: { send?: typeof sendBackground 
         <HoverMark size={28} />
         <div>
           <h1>Hover</h1>
-          <p className="tagline">Token checks on X</p>
+          <p className="tagline">What the dev cashed out, on X</p>
         </div>
       </header>
 
