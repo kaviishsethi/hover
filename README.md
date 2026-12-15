@@ -6,7 +6,7 @@
 
 <p align="center"><b>Hover a coin on X and see what its dev cashed out, where buyers stand, and what happened to the dev's other coins.</b></p>
 
-<p align="center"><b><a href="https://proxy-production-1626b4c0.up.railway.app">Try it live, no install</a></b> · <a href="https://github.com/kaviishsethi/readout">Source</a></p>
+<p align="center"><b><a href="https://proxy-production-1626b4c0.up.railway.app">Try it live, no install</a></b> · <a href="https://github.com/kaviishsethi/hover">Source</a></p>
 
 <p align="center">Chrome extension (Manifest V3) · CoinGecko API · Solana · Built for the Consumer Apps track of <i>Long Tail: a CoinGecko API Hackathon on Solana</i></p>
 
@@ -56,7 +56,7 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 **Locally in 60 seconds** (Node.js 22+ and npm; no API key needed):
 
 ```bash
-git clone https://github.com/kaviishsethi/readout.git hover && cd hover && npm install && npm run demo
+git clone https://github.com/kaviishsethi/hover.git && cd hover && npm install && npm run demo
 ```
 
 Open **`http://localhost:8787`** — hover (or tap on mobile) any `$TICKER` or Solana mint, or paste your own into the bar at the top. Without `COINGECKO_API_KEY`, it opens with offline sample data; add a free CoinGecko Demo (or Pro) key to `.env.local` and restart for live mainnet data. One line needs a paid CoinGecko plan: sales by wallets the dev sent tokens to come from `top_traders`, which is Analyst plan and up. On a Demo key that line is left out and the rest of the card works.
