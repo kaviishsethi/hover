@@ -8,6 +8,8 @@
 
 <p align="center">Chrome extension (Manifest V3) · CoinGecko API · Solana · Built for the Consumer Apps track of <i>Long Tail: a CoinGecko API Hackathon on Solana</i></p>
 
+<p align="center"><img src="docs/images/demo.gif" width="480" alt="Hover on live mainnet data: a pump.fun Farmer, a Builder, and a copycat $BONK warning"></p>
+
 ---
 
 ## What it does
@@ -33,9 +35,46 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 
 ---
 
+## Try it in 60 seconds
+
+**Prerequisites:** Node.js 22+ and npm. No API key or browser extension install needed to try the demo.
+
+```bash
+git clone <repo-url> hover && cd hover && npm install && npm run demo
+```
+
+Open **`http://localhost:8787`** — hover (or tap on mobile) any `$TICKER` or Solana mint, or paste your own into the bar at the top. Without `COINGECKO_API_KEY`, it opens with offline sample data; add a free CoinGecko Demo (or Pro) key to `.env.local` and restart for live mainnet data:
+
+```bash
+cp .env.example .env.local   # set COINGECKO_API_KEY=<your key>
+```
+
+**Install the Chrome extension on x.com:**
+
+1. Build the extension: `npm run build`
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `packages/extension/dist`.
+3. Open `https://x.com` and hover any `$TICKER` or Solana address (keep `npm run demo` or `npm run dev:proxy` running, or set a deployed proxy URL in the Hover toolbar popup).
+
+<details>
+<summary>Environment variables (<code>.env.local</code>) &amp; standalone sandbox</summary>
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `COINGECKO_API_KEY` | — | Your CoinGecko API key (stays on the proxy server). |
+| `COINGECKO_API_TIER` | `pro` | `pro` or `demo` (auto-detected and switched once if mismatched). |
+| `SOLANA_RPC_URL` | `https://api.mainnet-beta.solana.com` | Solana mainnet RPC for mint safety checks and The Cut. |
+| `HELIUS_API_KEY` | *(optional)* | Enables Helius `getTransactionsForAddress` for a 100-tx vault claim scan and dev `sold X%` detection. |
+| `PORT` | `8787` | Proxy &amp; demo port. |
+
+Query parameters on the demo page (`/` or `packages/extension/sandbox-dist/index.html` opened directly): `?source=live|offline`, `?theme=light|dim|dark`, `?wallet=none|simulated`.
+
+</details>
+
+---
+
 ## Screenshots
 
-**The Cut** on a pump.fun coin a caller is shilling: what the dev earned, whether they sold, and the verdict.
+**The Cut** on a pump.fun coin a caller is shilling: what the dev earned, whether they sold, the verdict, and a one-click **Copy reply** receipt.
 
 ![Hover The Cut card: dev earned ~$41.2K est. in fees, sold 100% of their bag, price −93% from peak, Farmer](docs/images/the-cut.png)
 
@@ -44,57 +83,6 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 | ![Hover copycat warning: the post links a different token with the same ticker](docs/images/dark-copycat.png) | ![Hover established BONK card with Buy $10](docs/images/light-bonk.png) |
 
 Screenshots use the sandbox's offline fixtures (sample data); switch it to **Live proxy** for real mainnet numbers.
-
----
-
-## Quick Start (run locally from scratch)
-
-**Prerequisites:** Node.js 22+, npm, Google Chrome, and a CoinGecko API key (Pro or Demo).
-
-```bash
-# 1. Install all workspaces (shared, proxy, extension)
-npm install
-
-# 2. Configure the proxy (the only place API keys live)
-cp .env.example .env.local
-#    then edit .env.local and set COINGECKO_API_KEY=<your key>
-
-# 3. Build shared + proxy + extension
-npm run build
-
-# 4. Start the proxy on http://localhost:8787 (leave it running)
-npm run dev:proxy
-```
-
-`.env.local` takes these variables (from `.env.example`):
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `COINGECKO_API_KEY` | — | Your CoinGecko API key. Stays on the proxy server. |
-| `COINGECKO_API_TIER` | `pro` | `pro` or `demo`. A mismatched tier is auto-detected and switched once. |
-| `SOLANA_RPC_URL` | `https://api.mainnet-beta.solana.com` | Solana mainnet RPC for mint safety checks and The Cut. A Helius RPC URL works out of the box. |
-| `HELIUS_API_KEY` | *(optional)* | Enables Helius `getTransactionsForAddress` for a 100-tx vault claim scan and dev launch-buy (`sold X% of their bag`) detection. Without it, Hover degrades gracefully to standard public Solana RPC with smaller scan caps. |
-| `PORT` | `8787` | Proxy port. |
-
-**Load the unpacked extension (no Chrome Web Store install needed):**
-
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and select `packages/extension/dist`.
-3. Open `https://x.com` and hover any `$TICKER` or Solana token address.
-4. Click the Hover toolbar icon to check the proxy connection, pick a currency, or toggle Hover on/off.
-
-**No X account? Try the sandbox:**
-
-```bash
-npm run build:sandbox --workspace=@app/extension
-```
-
-Open `packages/extension/sandbox-dist/index.html` in Chrome. It mounts the real content script, timeline detector, card, and X theme observer over a static timeline including Copycat, Farmer, Builder, and Ghost examples. Query parameters:
-
-- `?source=offline` (default): offline sample fixtures, no proxy needed.
-- `?source=live`: talks to the live proxy on `http://localhost:8787` (both `/api/lookup` and `/api/cut`).
-- `?theme=light|dim|dark`: X's Light, Dim, and Lights Out themes.
-- `?wallet=none|simulated`: test the Buy $10 flow without installing a wallet.
 
 ---
 
@@ -191,7 +179,7 @@ The proxy is a portable [Hono](https://hono.dev) Fetch app configured for **Rail
 
 1. Create a Railway project from this GitHub repository.
 2. Set `COINGECKO_API_KEY` (and optionally `COINGECKO_API_TIER`, `SOLANA_RPC_URL`, `HELIUS_API_KEY`). Railway provides `PORT`.
-3. Railway builds via `npm ci && npm run build:proxy`, starts `npm start`, and health-checks `/api/health`.
+3. Railway builds via `npm ci && npm run build:proxy && npm run build:sandbox --workspace=@app/extension`, starts `npm start`, serves the live demo at `/`, and health-checks `/api/health`.
 4. Point the extension at `https://<your-app>.up.railway.app` via the popup (**Proxy settings → Proxy URL → Save**) or `VITE_PROXY_URL` at build time (`manifest.json` already allows `https://*.up.railway.app/*`).
 
 Cloudflare Workers (`packages/proxy/src/worker.ts`) is also supported.

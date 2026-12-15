@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp } from "../app.js";
+import { registerDemoRoutes } from "../demo.js";
 import worker from "../worker.js";
 import { SOL, USDC } from "../services/solana.js";
 
@@ -191,10 +195,39 @@ it("serves Blink discovery, Action metadata, preflight and an unsigned SOL build
 
 it("validates inputs before upstream requests and rate-limits a caller", async () => {
   const { app, fetchMock } = setup();
-  expect(await (await app.request("/api/health")).json()).toEqual({ ok: true });
+  expect(await (await app.request("/api/health")).json()).toEqual({ ok: true, live: false });
   for (let i = 0; i < 60; i++) expect((await app.request("/api/lookup?kind=address&q=invalid")).status).toBe(400);
   expect((await app.request("/api/lookup?kind=address&q=invalid")).status).toBe(429);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("reports live health when COINGECKO_API_KEY is configured and serves demo assets with mode metadata", async () => {
+  let hasKey = true;
+  const app = createApp(() => ({ COINGECKO_API_KEY: hasKey ? "cg-live-key" : undefined }));
+  const dir = mkdtempSync(join(tmpdir(), "hover-demo-"));
+  try {
+    writeFileSync(join(dir, "index.html"), "<!doctype html><html><head><title>Hover</title></head><body>ok</body></html>");
+    writeFileSync(join(dir, "sandbox.js"), "console.log('demo');");
+    registerDemoRoutes(app, { sandboxDir: dir, isLive: () => hasKey });
+
+    expect(await (await app.request("/api/health")).json()).toEqual({ ok: true, live: true });
+    const liveHtml = await app.request("/");
+    expect(liveHtml.status).toBe(200);
+    expect(liveHtml.headers.get("Content-Type")).toContain("text/html");
+    expect(await liveHtml.text()).toContain('<meta name="hover-proxy-mode" content="live">');
+
+    const js = await app.request("/sandbox.js");
+    expect(js.status).toBe(200);
+    expect(js.headers.get("Content-Type")).toContain("text/javascript");
+    expect(await js.text()).toBe("console.log('demo');");
+
+    hasKey = false;
+    expect(await (await app.request("/api/health")).json()).toEqual({ ok: true, live: false });
+    const offlineHtml = await app.request("/");
+    expect(await offlineHtml.text()).toContain('<meta name="hover-proxy-mode" content="offline">');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 it("reads the API tier from Worker bindings", async () => {

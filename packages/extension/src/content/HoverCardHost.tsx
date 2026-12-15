@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { COINGECKO_ATTRIBUTION, formatCurrency, formatPercent, truncateAddress } from "@app/shared";
+import { COINGECKO_ATTRIBUTION, formatCurrency, formatCutReply, formatPercent, truncateAddress } from "@app/shared";
 import type { AlternateToken, CutData, FactStatus, PlainFact, TokenCardData, VerdictKind } from "@app/shared";
 import { HoverMark } from "../shared/HoverMark";
 import type { HoverTarget } from "./detector";
@@ -162,7 +162,7 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     {token && <TokenRow data={data} />}
     {data.kind === "ambiguous" && <AlternateList data={data} alternates={copycat.alternates.slice(0, 4)} onInspect={onInspectAddress} />}
     <CopycatStrip data={data} onInspect={onInspectAddress} />
-    {solanaToken && <TheCut mint={solanaToken} currency={data.currency} services={services} />}
+    {solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} />}
     {token && <Facts data={data} />}
     {solanaToken && token && (
       <div className="section action" ref={actionRef}>
@@ -282,9 +282,15 @@ function formatSol(sol: number): string {
   return sol === 0 ? "0 SOL" : "<0.01 SOL";
 }
 
-function TheCut({ mint, currency, services }: { mint: string; currency: TokenCardData["currency"]; services: HoverServices }) {
+function TheCut({ mint, symbol, currency, services }: {
+  mint: string;
+  symbol: string | null;
+  currency: TokenCardData["currency"];
+  services: HoverServices;
+}) {
   const [state, setState] = useState<CutLoadState>({ status: "loading" });
   const [open, setOpen] = useState(false);
+  const [replyCopy, copyReply] = useCopy();
 
   useEffect(() => {
     let active = true;
@@ -334,15 +340,32 @@ function TheCut({ mint, currency, services }: { mint: string; currency: TokenCar
           </span>
         </div>
         <p className="cut-summary num">{cut.summary}</p>
-        <button
-          type="button"
-          className="cut-toggle"
-          aria-expanded={open}
-          aria-controls={cutId}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? "Hide breakdown" : "Breakdown"}<ChevronIcon />
-        </button>
+        <div className="cut-actions">
+          <button
+            type="button"
+            className="cut-toggle"
+            aria-expanded={open}
+            aria-controls={cutId}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Hide breakdown" : "Breakdown"}<ChevronIcon />
+          </button>
+          <button
+            type="button"
+            className="cut-copy"
+            onClick={() => copyReply(formatCutReply({
+              symbol,
+              mint,
+              summary: cut.summary,
+              verdictLabel: cut.verdictLabel,
+            }))}
+          >
+            {replyCopy === "copied" ? "Copied" : replyCopy === "failed" ? "Couldn't copy" : "Copy reply"}
+          </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {replyCopy === "copied" ? "Reply copied to clipboard" : replyCopy === "failed" ? "Couldn't copy reply" : ""}
+          </span>
+        </div>
         {open && (
           <div className="cut-details" id={cutId}>
             <dl className="cut-rows">
@@ -357,7 +380,7 @@ function TheCut({ mint, currency, services }: { mint: string; currency: TokenCar
                 </dd>
               </div>
               <div className="cut-row">
-                <dt>Creator claimed{vault.scanCapped ? " (recent)" : ""}</dt>
+                <dt>Creator claimed{vault.scanCapped ? ` (last ${vault.scannedTxs} vault txs)` : ""}</dt>
                 <dd className="num">
                   {vault.claimedSol !== null
                     ? `${formatSol(vault.claimedSol)}${vault.claimedUsd !== null ? ` (${money(vault.claimedUsd)})` : ""}`

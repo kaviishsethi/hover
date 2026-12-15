@@ -22,7 +22,7 @@ export interface BackgroundData {
   CUT: CutData;
   SWAP_QUOTE: SwapQuoteResponse;
   SWAP_BUILD: SwapBuildResponse;
-  HEALTH_CHECK: { ok: true };
+  HEALTH_CHECK: { ok: true; live?: boolean };
   GET_SETTINGS: ExtensionSettings;
   SET_SETTINGS: ExtensionSettings;
 }

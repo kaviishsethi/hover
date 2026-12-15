@@ -19,10 +19,12 @@ export interface MountOptions {
   services: HoverServices;
   /** Reports later settings changes; returns an unsubscribe function. */
   watchSettings?: (onChange: (settings: Partial<ExtensionSettings> | undefined) => void) => () => void;
+  /** Opens cards on tap/click (enabled in the demo page; off in the X extension). */
+  openOnClick?: boolean;
 }
 
 /** Wires the timeline detector, X theme and lookups to one hover card in an open shadow root. */
-export function mountHover({ services, watchSettings }: MountOptions) {
+export function mountHover({ services, watchSettings, openOnClick = false }: MountOptions) {
   const host = document.createElement("div");
   host.id = HOST_ID;
   // Open so assistive tech and browser tests can inspect the card; styles stay isolated either way.
@@ -116,7 +118,7 @@ export function mountHover({ services, watchSettings }: MountOptions) {
 
   function setEnabled(enabled: boolean) {
     if (enabled && !timeline) {
-      timeline = observeTimeline(open, close);
+      timeline = observeTimeline(open, close, { openOnClick });
     } else if (!enabled && timeline) {
       timeline.destroy();
       timeline = undefined;

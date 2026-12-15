@@ -234,3 +234,23 @@ it("renders The Cut with a verdict chip, est. summary, and breakdown for pump.fu
   await act(async () => {});
   expect(screen.getByText("Ghost")).toBeTruthy();
 });
+
+it("copies a plain-text reply receipt from The Cut with live status feedback", async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  renderCard(ready(farmerToken), {
+    target: { element: document.createElement("a"), kind: "address", query: FARMER_MINT },
+  });
+  await act(async () => {});
+
+  const copyBtn = screen.getByRole("button", { name: "Copy reply" });
+  await act(async () => fireEvent.click(copyBtn));
+
+  const expectedCut = cutFixture(FARMER_MINT);
+  expect(writeText).toHaveBeenCalledWith(
+    `$${farmerToken.token!.symbol.toUpperCase()}, The Cut: ${expectedCut.summary} → Farmer. Check: https://solscan.io/token/${FARMER_MINT}`,
+  );
+  expect(writeText.mock.calls[0][0]).toContain("est.");
+  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Reply copied to clipboard");
+});

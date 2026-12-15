@@ -2,7 +2,7 @@
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
     "builder": "NIXPACKS",
-    "buildCommand": "npm ci && npm run build:proxy"
+    "buildCommand": "npm ci && npm run build:proxy && npm run build:sandbox --workspace=@app/extension"
   },
   "deploy": {
     "startCommand": "npm start",

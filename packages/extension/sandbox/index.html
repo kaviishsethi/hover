@@ -3,164 +3,200 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Hover Sandbox</title>
+  <title>Hover — Live Demo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B7A5A'/%3E%3Cpath d='M9 9v14M23 9v14M9 16h14' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <style>
     :root {
-      --ink: #0F1419; --muted: #536471; --line: #EFF3F4; --link: #1D9BF0; --bar: rgba(255, 255, 255, 0.85);
-      --control: #EFF3F4; --control-on: #0F1419; --control-on-ink: #FFFFFF;
+      --ink: #0F1419; --muted: #536471; --line: #EFF3F4; --link: #1D9BF0; --accent: #0B7A5A; --accent-hover: #09684C;
+      --bar: rgba(255, 255, 255, 0.88); --control: #EFF3F4; --control-on: #0F1419; --control-on-ink: #FFFFFF;
+      --danger: #C81E1E;
       font: 400 15px / 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
     :root[data-theme="dim"] {
-      --ink: #F7F9F9; --muted: #8B98A5; --line: #38444D; --bar: rgba(21, 32, 43, 0.85);
-      --control: #1E2732; --control-on: #F7F9F9; --control-on-ink: #15202B; color-scheme: dark;
+      --ink: #F7F9F9; --muted: #8B98A5; --line: #38444D; --bar: rgba(21, 32, 43, 0.88);
+      --control: #1E2732; --control-on: #F7F9F9; --control-on-ink: #15202B; --danger: #F87171; color-scheme: dark;
     }
     :root[data-theme="dark"] {
-      --ink: #E7E9EA; --muted: #71767B; --line: #2F3336; --bar: rgba(0, 0, 0, 0.75);
-      --control: #16181C; --control-on: #E7E9EA; --control-on-ink: #000000; color-scheme: dark;
+      --ink: #E7E9EA; --muted: #71767B; --line: #2F3336; --bar: rgba(0, 0, 0, 0.8);
+      --control: #16181C; --control-on: #E7E9EA; --control-on-ink: #000000; --danger: #F87171; color-scheme: dark;
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: #FFFFFF; color: var(--ink); }
     :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap;
+    }
 
     .bar {
       position: sticky; top: 0; z-index: 1;
-      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
       padding: 10px 16px; border-bottom: 1px solid var(--line);
       background: var(--bar); backdrop-filter: blur(12px);
     }
-    .bar strong { margin-right: auto; font-size: 15px; }
+    .bar-title { display: flex; align-items: baseline; gap: 8px; margin-right: auto; }
+    .bar-title strong { font-size: 15px; }
+    .bar-hint { color: var(--muted); font-size: 12px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
     .group { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
     .segmented { display: flex; padding: 2px; border-radius: 999px; background: var(--control); }
     .segmented button {
-      min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px;
-      background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer;
+      min-height: 28px; padding: 0 11px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+      white-space: nowrap;
     }
     .segmented button[aria-pressed="true"] { background: var(--control-on); color: var(--control-on-ink); }
-    :root[data-source="live"] [data-control="wallet"], :root[data-source="live"] .offline-note { display: none; }
-    .offline-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
+    :root[data-source="live"] .wallet-group, :root[data-source="live"] .offline-note { display: none; }
+    .offline-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; line-height: 16px; }
 
     main { max-width: 600px; min-height: 100vh; margin: 0 auto; border-inline: 1px solid var(--line); }
+
+    .composer { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    .try-form { display: flex; gap: 8px; align-items: center; }
+    .try-form input {
+      flex: 1; min-width: 0; min-height: 38px; padding: 0 14px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: var(--control); color: var(--ink); font: inherit; font-size: 14px;
+    }
+    .try-form input::placeholder { color: var(--muted); }
+    .try-form button {
+      flex: none; min-height: 38px; padding: 0 16px; border: 0; border-radius: 999px;
+      background: var(--accent); color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .try-form button:hover { background: var(--accent-hover); }
+    .try-error { margin: 6px 0 0 12px; color: var(--danger); font-size: 12px; line-height: 16px; }
+
     article { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-    .avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--control); color: var(--muted); font-weight: 700; }
-    .who { display: flex; gap: 4px; min-width: 0; color: var(--muted); }
+    .avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--control); color: var(--muted); font-size: 13px; font-weight: 700; }
+    .who { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; color: var(--muted); }
     .who b { color: var(--ink); }
     [data-testid="tweetText"] { margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
     [data-testid="tweetText"] a { color: var(--link); text-decoration: none; }
     .spacer { height: 45vh; }
-    @media (max-width: 640px) { main { border-inline: 0; } }
+
+    @media (max-width: 640px) {
+      .bar { padding: 8px 12px; gap: 6px 10px; }
+      .bar-hint { display: none; }
+      .group > span { display: none; }
+      .composer { padding: 10px 12px; }
+      .try-form input { font-size: 16px; }
+      article { padding: 12px; gap: 10px; }
+      main { border-inline: 0; }
+    }
   </style>
 </head>
 <body>
   <div class="bar">
-    <strong>Hover sandbox</strong>
-    <div class="group">Theme
-      <div class="segmented" data-control="theme">
-        <button type="button" value="light">Light</button><button type="button" value="dim">Dim</button><button type="button" value="dark">Lights Out</button>
+    <div class="bar-title">
+      <strong>Hover</strong>
+      <span class="bar-hint">Hover or tap any $TICKER or mint</span>
+    </div>
+    <div class="controls">
+      <div class="group"><span>Theme</span>
+        <div class="segmented" data-control="theme">
+          <button type="button" value="light">Light</button><button type="button" value="dim">Dim</button><button type="button" value="dark">Lights Out</button>
+        </div>
+      </div>
+      <div class="group"><span>Source</span>
+        <div class="segmented" data-control="source">
+          <button type="button" value="live" title="http://localhost:8787">Live proxy</button><button type="button" value="offline">Offline</button>
+        </div>
+      </div>
+      <div class="group wallet-group"><span>Wallet</span>
+        <div class="segmented" data-control="wallet">
+          <button type="button" value="none">None</button><button type="button" value="simulated">Simulated</button>
+        </div>
       </div>
     </div>
-    <div class="group">Source
-      <div class="segmented" data-control="source">
-        <button type="button" value="live" title="http://localhost:8787">Live proxy</button><button type="button" value="offline">Offline fixtures</button>
-      </div>
-    </div>
-    <div class="group">Wallet
-      <div class="segmented" data-control="wallet">
-        <button type="button" value="none">None</button><button type="button" value="simulated">Simulated</button>
-      </div>
-    </div>
-    <p class="offline-note">Offline fixtures are sample data. The simulated wallet never signs or sends anything.</p>
+    <p class="offline-note" id="offline-note">Offline fixtures are sample data. The simulated wallet never signs or sends anything.</p>
   </div>
 
   <main>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">SD</span>
-      <div>
-        <div class="who"><b>Solana Daily</b><span>@solanadaily · 2h</span></div>
-        <div data-testid="tweetText" lang="en"><span>Dog coins are back. </span><a href="/search?q=%24BONK&amp;src=cashtag_click">$BONK</a><span> holding up better than most this week.</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">AA</span>
-      <div>
-        <div class="who"><b>Airdrop Alpha</b><span>@airdrop_alpha_ · 14m</span></div>
-        <div data-testid="tweetText" lang="en"><a href="/search?q=%24BONK&amp;src=cashtag_click">$BONK</a><span> v2 stealth launch, early buyers only
+    <section class="composer" aria-label="Try any token">
+      <form class="try-form" id="try-form" novalidate>
+        <label class="sr-only" for="try-input">Try any Solana mint or $TICKER</label>
+        <input id="try-input" type="text" placeholder="Paste a mint or type $TICKER" autocomplete="off" spellcheck="false" enterkeyhint="go">
+        <button type="submit">Add post</button>
+      </form>
+      <p class="try-error" id="try-error" role="alert" hidden></p>
+    </section>
+
+    <div id="feed">
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">FC</span>
+        <div>
+          <div class="who"><b>pump caller</b><span>@pumpcaller · 19m</span></div>
+          <div data-testid="tweetText" lang="en"><span>Dev is STILL cooking on this dip, easy 10x from here
+DtcicPCKTKeAh7TDEzTym3hXeoHAoMiBdYJhMYxZpump</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">BL</span>
+        <div>
+          <div class="who"><b>sol builder</b><span>@solbuilder · 24m</span></div>
+          <div data-testid="tweetText" lang="en"><span>Shipping daily updates, dev still holding their bag
+ZEZr9GMaP65S7a4mYMmVgxJaQGtkdpxEW4hp3UQpump</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">AA</span>
+        <div>
+          <div class="who"><b>Airdrop Alpha</b><span>@airdrop_alpha_ · 14m</span></div>
+          <div data-testid="tweetText" lang="en"><a href="/search?q=%24BONK&amp;src=cashtag_click">$BONK</a><span> v2 stealth launch, early buyers only
 CA: BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">FC</span>
-      <div>
-        <div class="who"><b>pump caller</b><span>@pumpcaller · 19m</span></div>
-        <div data-testid="tweetText" lang="en"><span>Dev is STILL cooking on this dip, easy 10x from here
-8RinAUyF2GWjXWKn825STramYj5PN1ZJArJRLtkypump</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">BL</span>
-      <div>
-        <div class="who"><b>sol builder</b><span>@solbuilder · 24m</span></div>
-        <div data-testid="tweetText" lang="en"><span>Shipping daily updates, dev bag still untouched
-dhPA9FijgshuK7aG7VrgwY2qCxmxkxSvy2FUe2Wpump</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">GH</span>
-      <div>
-        <div class="who"><b>bagholder</b><span>@bagholder · 28m</span></div>
-        <div data-testid="tweetText" lang="en"><span>Anyone still in this one? Chart flatlined
-7B6uLabC7msG2VffH1txzqLMocn7CUWXCJJeBbn7pump</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">DF</span>
-      <div>
-        <div class="who"><b>degen finder</b><span>@degenfinder · 31m</span></div>
-        <div data-testid="tweetText" lang="en"><span>New launch, getting in early: 2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">BK</span>
-      <div>
-        <div class="who"><b>Bonk watcher</b><span>@bonkwatch · 1h</span></div>
-        <div data-testid="tweetText" lang="en"><span>Official mint, always check it: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">SW</span>
-      <div>
-        <div class="who"><b>Stable Watch</b><span>@stablewatch · 3h</span></div>
-        <div data-testid="tweetText" lang="en"><span>Took profit and parked it in </span><a href="/search?q=%24USDC&amp;src=cashtag_click">$USDC</a><span> until the dip.</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">EM</span>
-      <div>
-        <div class="who"><b>eth maxi</b><span>@ethmaxi · 5h</span></div>
-        <div data-testid="tweetText" lang="en"><span>Gas is cheap again. </span><a href="/search?q=%24ETH&amp;src=cashtag_click">$ETH</a><span> looking strong into the weekend.</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">CS</span>
-      <div>
-        <div class="who"><b>cat szn</b><span>@catszn · 6h</span></div>
-        <div data-testid="tweetText" lang="en"><span>Which </span><a href="/search?q=%24CAT&amp;src=cashtag_click">$CAT</a><span> is everyone buying? There are like five of them.</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">TY</span>
-      <div>
-        <div class="who"><b>typo king</b><span>@typoking · 8h</span></div>
-        <div data-testid="tweetText" lang="en"><a href="/search?q=%24NOPEZ&amp;src=cashtag_click">$NOPEZ</a><span> to the moon (this one doesn't exist).</span></div>
-      </div>
-    </article>
-    <article data-testid="tweet">
-      <span class="avatar" aria-hidden="true">SD</span>
-      <div>
-        <div class="who"><b>Solana Daily</b><span>@solanadaily · 9h</span></div>
-        <div data-testid="tweetText" lang="en"><span>Near the bottom of the screen the card opens above: </span><a href="/search?q=%24BONK&amp;src=cashtag_click">$BONK</a></div>
-      </div>
-    </article>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">SD</span>
+        <div>
+          <div class="who"><b>Solana Daily</b><span>@solanadaily · 2h</span></div>
+          <div data-testid="tweetText" lang="en"><span>Dog coins are back. </span><a href="/search?q=%24BONK&amp;src=cashtag_click">$BONK</a><span> holding up better than most this week.</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">BK</span>
+        <div>
+          <div class="who"><b>Bonk watcher</b><span>@bonkwatch · 1h</span></div>
+          <div data-testid="tweetText" lang="en"><span>Official mint, always check it: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">SW</span>
+        <div>
+          <div class="who"><b>Stable Watch</b><span>@stablewatch · 3h</span></div>
+          <div data-testid="tweetText" lang="en"><span>Took profit and parked it in </span><a href="/search?q=%24USDC&amp;src=cashtag_click">$USDC</a><span> until the dip.</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">EM</span>
+        <div>
+          <div class="who"><b>eth maxi</b><span>@ethmaxi · 5h</span></div>
+          <div data-testid="tweetText" lang="en"><span>Gas is cheap again. </span><a href="/search?q=%24ETH&amp;src=cashtag_click">$ETH</a><span> looking strong into the weekend.</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">CS</span>
+        <div>
+          <div class="who"><b>cat szn</b><span>@catszn · 6h</span></div>
+          <div data-testid="tweetText" lang="en"><span>Which </span><a href="/search?q=%24CAT&amp;src=cashtag_click">$CAT</a><span> is everyone buying? There are like five of them.</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">TY</span>
+        <div>
+          <div class="who"><b>typo king</b><span>@typoking · 8h</span></div>
+          <div data-testid="tweetText" lang="en"><a href="/search?q=%24NOPEZ&amp;src=cashtag_click">$NOPEZ</a><span> to the moon (this one doesn't exist).</span></div>
+        </div>
+      </article>
+      <article data-testid="tweet">
+        <span class="avatar" aria-hidden="true">SD</span>
+        <div>
+          <div class="who"><b>Solana Daily</b><span>@solanadaily · 9h</span></div>
+          <div data-testid="tweetText" lang="en"><span>Near the bottom of the screen the card opens above: </span><a href="/search?q=%24BONK&amp;src=cashtag_click">$BONK</a></div>
+        </div>
+      </article>
+    </div>
     <div class="spacer"></div>
   </main>
   <script src="./sandbox.js"></script>

@@ -18,6 +18,13 @@ export interface RuntimeConfig {
   PORT?: string;
 }
 
+const PLACEHOLDER_KEY = "your_coingecko_api_key_here";
+
+export function hasCoinGeckoKey(config: RuntimeConfig): boolean {
+  const key = config.COINGECKO_API_KEY?.trim();
+  return Boolean(key && key !== PLACEHOLDER_KEY);
+}
+
 const rateCapacity = 60;
 const intervalMs = 60_000;
 
@@ -48,7 +55,10 @@ export function createApp<E extends { Bindings: object } = { Bindings: RuntimeCo
     ]);
     const cached = serviceCache.get(key);
     if (cached) return cached;
-    const cg = new CoinGeckoClient(config.COINGECKO_API_KEY, config.COINGECKO_API_TIER === "demo" ? "demo" : "pro");
+    const cg = new CoinGeckoClient(
+      hasCoinGeckoKey(config) ? config.COINGECKO_API_KEY?.trim() : undefined,
+      config.COINGECKO_API_TIER === "demo" || !hasCoinGeckoKey(config) ? "demo" : "pro",
+    );
     const solana = new SolanaClient(config.SOLANA_RPC_URL || undefined, config.HELIUS_API_KEY || undefined);
     const result = {
       resolver: new Resolver(cg, solana),
@@ -90,7 +100,7 @@ export function createApp<E extends { Bindings: object } = { Bindings: RuntimeCo
     return c.json({ message: "Upstream data unavailable" }, 502);
   });
 
-  app.get("/api/health", c => c.json({ ok: true }));
+  app.get("/api/health", c => c.json({ ok: true, live: hasCoinGeckoKey(configFn(c.env)) }));
 
   app.get("/api/lookup", async c => {
     const { kind, q, postAddress } = c.req.query();

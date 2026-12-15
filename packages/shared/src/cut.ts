@@ -72,6 +72,25 @@ export interface CutVerdictResult {
   reasons: string[];
 }
 
+export interface CutReplyInput {
+  symbol?: string | null;
+  mint: string;
+  summary: string;
+  verdictLabel: CutVerdictLabel;
+}
+
+/**
+ * Formats a concise plain-text receipt users can paste under a post on X.
+ * Reuses the exact Cut summary string shown on the card so it never claims more than the card does.
+ */
+export function formatCutReply({ symbol, mint, summary, verdictLabel }: CutReplyInput): string {
+  const cleanSymbol = symbol?.trim().replace(/^\$/, "").toUpperCase();
+  const prefix = cleanSymbol ? `$${cleanSymbol}, The Cut:` : "The Cut:";
+  const body = summary.trim();
+  const detail = body ? `${body} → ${verdictLabel}.` : `${verdictLabel}.`;
+  return `${prefix} ${detail} Check: https://solscan.io/token/${mint}`;
+}
+
 function formatMoney(usd: number, currency: CurrencyCode, fxRate: number): string {
   return formatCurrency(usd * fxRate, currency, { compact: true });
 }

@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev:proxy": "npm run dev --workspace=@app/proxy",
+    "demo": "npm run build:proxy && npm run build:sandbox --workspace=@app/extension && npm start",
     "start": "node packages/proxy/dist/node.js",
     "build": "npm run build --workspace=@app/shared && npm run build --workspace=@app/proxy && npm run build --workspace=@app/extension",
     "build:proxy": "npm run build --workspace=@app/shared && npm run build --workspace=@app/proxy",

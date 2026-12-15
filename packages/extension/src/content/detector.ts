@@ -136,7 +136,17 @@ export function getPostAddress(triggerEl: Element): string | null {
   return scanForAddress(tweet, el => isOtherCashtag(el) || (ownText !== null && el.matches(tweetText)));
 }
 
-export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, onLeaveIntent: () => void) {
+export interface ObserveTimelineOptions {
+  /** Opens immediately on tap/click and prevents anchor navigation (used by the demo page; off on X). */
+  openOnClick?: boolean;
+}
+
+export function observeTimeline(
+  onHoverIntent: (target: HoverTarget) => void,
+  onLeaveIntent: () => void,
+  options: ObserveTimelineOptions = {},
+) {
+  const { openOnClick = false } = options;
   scanRoot(document);
   const observer = new MutationObserver(records => {
     const roots = new Set<ParentNode>();
@@ -163,6 +173,7 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
   let current: HTMLElement | null = null;
   let open = false;
   let pinned = false;
+  let lastPointerType = "";
   let initialPosition = { x: 0, y: 0 };
 
   function cancelClose() {
@@ -187,7 +198,16 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
     closeTimer = setTimeout(closeNow, 180);
   }
 
+  function openTarget(element: HTMLElement, pinOnOpen = false) {
+    const { hoverTarget: kind, hoverQuery: query } = element.dataset;
+    if (!element.isConnected || !query || (kind !== "cashtag" && kind !== "address")) return;
+    open = true;
+    pinned = pinOnOpen;
+    onHoverIntent({ element, query, kind, postAddress: getPostAddress(element) });
+  }
+
   function enter(event: FocusEvent | PointerEvent) {
+    if (openOnClick && event.type === "pointerenter" && (event as PointerEvent).pointerType === "touch") return;
     const element = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(targetSelector) : null;
     if (!element || (event.type === "pointerenter" && element !== event.target)) return;
     cancelClose();
@@ -196,12 +216,25 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
     closeNow();
     current = element;
     initialPosition = element.getBoundingClientRect();
-    openTimer = setTimeout(() => {
-      const { hoverTarget: kind, hoverQuery: query } = element.dataset;
-      if (!element.isConnected || !query || (kind !== "cashtag" && kind !== "address")) return;
-      open = true;
-      onHoverIntent({ element, query, kind, postAddress: getPostAddress(element) });
-    }, 220);
+    openTimer = setTimeout(() => openTarget(element), 220);
+  }
+
+  function click(event: MouseEvent) {
+    const element = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(targetSelector) : null;
+    if (!element) return;
+    if (element instanceof HTMLAnchorElement || element.closest("a")) event.preventDefault();
+    cancelClose();
+    clearTimeout(openTimer);
+    const shouldPin = lastPointerType === "touch" || lastPointerType === "pen" ||
+      Boolean(window.matchMedia?.("(hover: none)").matches);
+    if (current === element && open) {
+      if (shouldPin) pinned = true;
+      return;
+    }
+    closeNow();
+    current = element;
+    initialPosition = element.getBoundingClientRect();
+    openTarget(element, shouldPin);
   }
 
   function insideCard(event: Event): boolean {
@@ -209,6 +242,7 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
   }
 
   function leave(event: FocusEvent | PointerEvent) {
+    if (openOnClick && event.type === "pointerleave" && (event as PointerEvent).pointerType === "touch") return;
     if (!current || !(event.target instanceof Node) || !current.contains(event.target)) return;
     if (event.type === "pointerleave" && event.target !== current) return;
     if (event.relatedTarget instanceof Node && current.contains(event.relatedTarget)) return;
@@ -216,6 +250,7 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
   }
 
   function pointerDown(event: PointerEvent) {
+    lastPointerType = event.pointerType;
     if (!insideCard(event) && !(event.target instanceof Node && current?.contains(event.target))) closeNow();
   }
 
@@ -234,6 +269,7 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
   document.addEventListener("focusin", enter);
   document.addEventListener("focusout", leave);
   document.addEventListener("pointerdown", pointerDown, true);
+  if (openOnClick) document.addEventListener("click", click);
   document.addEventListener("keydown", keyDown, true);
   window.addEventListener("scroll", scroll, true);
   return {
@@ -245,6 +281,7 @@ export function observeTimeline(onHoverIntent: (target: HoverTarget) => void, on
       document.removeEventListener("focusin", enter);
       document.removeEventListener("focusout", leave);
       document.removeEventListener("pointerdown", pointerDown, true);
+      if (openOnClick) document.removeEventListener("click", click);
       document.removeEventListener("keydown", keyDown, true);
       window.removeEventListener("scroll", scroll, true);
     },

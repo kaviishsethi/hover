@@ -137,4 +137,42 @@ describe("timeline detection", () => {
       timeline.destroy();
     }
   });
+
+  it("opens immediately on tap/click when openOnClick is enabled without changing default X behavior", () => {
+    vi.useFakeTimers();
+    const root = tweet('<a href="/search?q=%24BONK">$BONK</a>');
+    const target = root.querySelector("a")!;
+
+    // Default (X extension): click does not prevent navigation or open immediately.
+    const defaultOpened = vi.fn();
+    const defaultTimeline = observeTimeline(defaultOpened, vi.fn());
+    const defaultClick = new MouseEvent("click", { bubbles: true, cancelable: true });
+    target.dispatchEvent(defaultClick);
+    expect(defaultClick.defaultPrevented).toBe(false);
+    expect(defaultOpened).not.toHaveBeenCalled();
+    defaultTimeline.destroy();
+
+    // Demo mode (openOnClick: true): tap opens immediately, prevents anchor nav, stays open across focusout.
+    const opened = vi.fn();
+    const closed = vi.fn();
+    const timeline = observeTimeline(opened, closed, { openOnClick: true });
+    try {
+      const down = new Event("pointerdown", { bubbles: true });
+      Object.defineProperty(down, "pointerType", { value: "touch" });
+      target.dispatchEvent(down);
+      const tap = new MouseEvent("click", { bubbles: true, cancelable: true });
+      target.dispatchEvent(tap);
+      expect(tap.defaultPrevented).toBe(true);
+      expect(opened).toHaveBeenCalledWith({ element: target, kind: "cashtag", query: "BONK", postAddress: null });
+
+      target.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      vi.advanceTimersByTime(300);
+      expect(closed).not.toHaveBeenCalled();
+
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      expect(closed).toHaveBeenCalledOnce();
+    } finally {
+      timeline.destroy();
+    }
+  });
 });

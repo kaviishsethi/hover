@@ -2,17 +2,21 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import type { HttpBindings } from "@hono/node-server";
 import { config } from "dotenv";
-import { createApp } from "./app.js";
+import { createApp, hasCoinGeckoKey } from "./app.js";
+import type { RuntimeConfig } from "./app.js";
+import { registerDemoRoutes } from "./demo.js";
 
 config({ path: fileURLToPath(new URL("../../../.env.local", import.meta.url)), quiet: true });
 
+const runtimeConfig = (): RuntimeConfig => ({
+  COINGECKO_API_KEY: process.env.COINGECKO_API_KEY,
+  COINGECKO_API_TIER: process.env.COINGECKO_API_TIER,
+  SOLANA_RPC_URL: process.env.SOLANA_RPC_URL,
+  HELIUS_API_KEY: process.env.HELIUS_API_KEY,
+});
+
 const app = createApp<{ Bindings: HttpBindings }>(
-  () => ({
-    COINGECKO_API_KEY: process.env.COINGECKO_API_KEY,
-    COINGECKO_API_TIER: process.env.COINGECKO_API_TIER,
-    SOLANA_RPC_URL: process.env.SOLANA_RPC_URL,
-    HELIUS_API_KEY: process.env.HELIUS_API_KEY,
-  }),
+  runtimeConfig,
   env => {
     const forwarded = env?.incoming?.headers["x-forwarded-for"];
     const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0]?.trim();
@@ -20,4 +24,14 @@ const app = createApp<{ Bindings: HttpBindings }>(
   },
 );
 
-serve({ fetch: app.fetch, hostname: "0.0.0.0", port: Number(process.env.PORT || 8787) });
+// Resolve relative to this file (works under both tsx src/node.ts and built dist/node.js regardless of cwd).
+const sandboxDir = fileURLToPath(new URL("../../extension/sandbox-dist", import.meta.url));
+registerDemoRoutes(app, { sandboxDir, isLive: () => hasCoinGeckoKey(runtimeConfig()) });
+
+const port = Number(process.env.PORT || 8787);
+serve({ fetch: app.fetch, hostname: "0.0.0.0", port }, info => {
+  const mode = hasCoinGeckoKey(runtimeConfig())
+    ? "live mode"
+    : "offline sample mode — add a free CoinGecko demo key to .env.local for live data";
+  console.log(`Hover demo ready at http://localhost:${info.port} (${mode})`);
+});

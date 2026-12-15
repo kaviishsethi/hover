@@ -156,6 +156,9 @@
 }
 .close:focus-visible,
 .card[data-pinned] .close { opacity: 1; pointer-events: auto; }
+@media (hover: none), (pointer: coarse) {
+  .close { opacity: 1; pointer-events: auto; }
+}
 
 .back {
   display: inline-flex;
@@ -406,13 +409,18 @@ button.chip { cursor: copy; }
   line-height: 18px;
   text-wrap: pretty;
 }
-.cut-toggle {
+.cut-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cut-toggle,
+.cut-copy {
   display: inline-flex;
   align-items: center;
-  justify-self: start;
   gap: 2px;
-  margin: -2px 0 -2px -6px;
-  padding: 3px 6px;
+  padding: 3px 8px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -421,6 +429,13 @@ button.chip { cursor: copy; }
   font-weight: 600;
   line-height: 16px;
   cursor: pointer;
+}
+.cut-toggle { margin: -2px 0 -2px -6px; padding-inline: 6px; }
+.cut-copy {
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--ink);
+  cursor: copy;
 }
 .cut-details {
   display: grid;
@@ -660,11 +675,11 @@ button.chip { cursor: copy; }
 /* ---------- Hover, gated to real pointers ---------- */
 
 @media (hover: hover) and (pointer: fine) {
-  .close, .back, .chip, .matches, .alternate, .details-toggle, .cut-toggle, .segmented button, .links a, .footer a, .swap-status a {
+  .close, .back, .chip, .matches, .alternate, .details-toggle, .cut-toggle, .cut-copy, .segmented button, .links a, .footer a, .swap-status a {
     transition: background-color 150ms ease, color 150ms ease;
   }
   .close:hover, .back:hover, .details-toggle:hover, .cut-toggle:hover, .alternate:hover { background: var(--elevated); color: var(--ink); }
-  .chip:hover, .matches:hover { background: var(--border); color: var(--ink); }
+  .chip:hover, .matches:hover, .cut-copy:hover { background: var(--border); color: var(--ink); }
   .primary:not(:disabled):hover { background: var(--accent-hover); }
   .secondary:not(:disabled):hover { background: var(--elevated); }
   .segmented button:not([aria-pressed="true"]):hover { color: var(--ink); }

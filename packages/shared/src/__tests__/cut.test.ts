@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUT_THRESHOLDS, evaluateCutVerdict } from "../cut.js";
+import { CUT_THRESHOLDS, evaluateCutVerdict, formatCutReply } from "../cut.js";
 import type { CutVerdictInput } from "../cut.js";
 
 const NOW = Date.parse("2026-12-15T00:00:00.000Z");
@@ -173,5 +173,59 @@ describe("evaluateCutVerdict", () => {
     }));
     expect(res.verdict).toBe("farmer");
     expect(res.summary).toContain("€9K est.");
+  });
+});
+
+describe("formatCutReply", () => {
+  const mint = "DtcicPCKTKeAh7TDEzTym3hXeoHAoMiBdYJhMYxZpump";
+
+  it("formats a reply receipt using the card summary verbatim and preserving est. wording", () => {
+    const verdict = evaluateCutVerdict(base({
+      estimatedFeesUsd: 41_200,
+      devSoldPct: 100,
+      devCurrentHoldingPct: 0,
+      priceDropFromPeakPct: -93,
+    }));
+    const reply = formatCutReply({
+      symbol: "$cbucks",
+      mint,
+      summary: verdict.summary,
+      verdictLabel: verdict.verdictLabel,
+    });
+    expect(reply).toBe(
+      `$CBUCKS, The Cut: ${verdict.summary} → Farmer. Check: https://solscan.io/token/${mint}`,
+    );
+    expect(reply).toContain("est.");
+  });
+
+  it("normalizes symbols without a leading dollar sign and falls back cleanly when symbol is missing", () => {
+    const withSymbol = formatCutReply({
+      symbol: "pearl",
+      mint,
+      summary: "Dev earned ~$6.69K est. in fees · dev holds 4.2% · price −52% from peak",
+      verdictLabel: "Builder",
+    });
+    expect(withSymbol.startsWith("$PEARL, The Cut: ")).toBe(true);
+    expect(withSymbol).toContain("→ Builder.");
+
+    const withoutSymbol = formatCutReply({
+      symbol: null,
+      mint,
+      summary: "Under 24h old · Dev earned ~$420.00 est. in fees",
+      verdictLabel: "Too early",
+    });
+    expect(withoutSymbol).toBe(
+      `The Cut: Under 24h old · Dev earned ~$420.00 est. in fees → Too early. Check: https://solscan.io/token/${mint}`,
+    );
+  });
+
+  it("handles blank summaries without dangling punctuation", () => {
+    const reply = formatCutReply({
+      symbol: "TEST",
+      mint,
+      summary: "   ",
+      verdictLabel: "Mixed",
+    });
+    expect(reply).toBe(`$TEST, The Cut: Mixed. Check: https://solscan.io/token/${mint}`);
   });
 });
