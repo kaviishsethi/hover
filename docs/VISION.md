@@ -1,8 +1,8 @@
-# Hover — Token checks on X
+# Hover — What the pump.fun dev cashed out, right on X
 
 Updated December 15, 2026. Final name: **Hover**. This file is the source of truth for what we are building and why. Change it when a decision changes.
 
-> **One line:** know what a token is before you buy it, right where you found it.
+> **One line:** know what the dev walked away with before you buy, right where the coin is shilled.
 
 ## 1. The goal
 
@@ -22,7 +22,7 @@ Win the **Consumer Apps** track of
 
 ## 2. The problem
 
-People discover tokens on X. A post says "$TICKER is going to 100x" or drops a contract address. To check it, a newcomer has to:
+People discover tokens on X. A post says "$TICKER is going to 100x" or drops a contract address. Since pump.fun added creator fees, a dev can farm fees and sell their bag while the chart bleeds, and nothing on X shows it. To check a coin, a newcomer has to:
 
 1. copy the address;
 2. open three sites;
@@ -35,6 +35,7 @@ Most skip the check. Impersonation makes it worse: many tokens share the same ti
 
 A browser extension for X (Chrome, Manifest V3). Wherever a cashtag or Solana token address appears, hovering it shows one small card:
 
+- **The Cut (pump.fun coins), first:** what the dev cashed out, from exact onchain fee claims and bag sales, then a plain label (*Cashed out as it fell*, *Dev still holding*, *Barely trading*, *Too early*, *Mixed signals*). Under it: **Buyers** (how much trading happened above today's price), **Track record** (the dev's other launches and how many are dead), and **Since this post** (price and dev activity since the post went up). A breakdown links every claim on Solscan, and **Copy reply** turns it into a receipt to paste under the shill.
 - **The answer first:** a single plain-language verdict ("Looks established", "New and risky", "Likely a copycat"). The detail sits underneath for anyone who wants it.
 - **The basics in your currency:** price and 24h change.
 - **The facts behind the verdict, in plain words:** how much can actually be sold (liquidity), how old the market is (pool age), whether the creator can still print more or freeze it (mint and freeze authority), and how much the top holders own.
@@ -49,6 +50,7 @@ Keep it minimal: one card, as little text as possible, no dashboard.
 - Onchain token price and simple price in the user's currency.
 - Token info and security (honeypot, mint and freeze authority, `gt_verified`) and top holders.
 - A token's top pools, for liquidity and pool age.
+- For The Cut: SOL price history (to value each cashout on its day), daily and hourly pool candles (drop from peak, Buyers, Since this post), `tokens/multi` (which of the dev's other launches are dead) and `top_traders` (Analyst plan and up).
 
 Confirm exact endpoint paths and plan limits in the CoinGecko docs (or the Docs MCP) before building. Every card shows "Data by CoinGecko API."
 
@@ -56,6 +58,7 @@ Confirm exact endpoint paths and plan limits in the CoinGecko docs (or the Docs 
 
 - Read the token's onchain state for authorities and holders, cross-checked against CoinGecko.
 - Wallet connect and a swap (Jupiter) for "Buy $10," or a Blink that unfurls in the post.
+- For The Cut: pump.fun program accounts (bonding curve, creator vaults, fee config) and the dev wallet's own transaction history (Helius `getTransactionsForAddress`, or public RPC as a fallback).
 
 ## 6. Hard parts to get right
 
@@ -66,7 +69,7 @@ Confirm exact endpoint paths and plan limits in the CoinGecko docs (or the Docs 
 
 ## 7. Settled & open decisions
 
-- **Final name & logo (Settled):** **Hover** (*"Hover — Token checks on X"*), paired with the emerald bracket tile in `brand/logo.svg` (`brand/icons/icon-{16,32,48,128}.png`).
+- **Final name & logo (Settled):** **Hover** (*"Hover — What the pump.fun dev cashed out, right on X"*), paired with the emerald bracket tile in `brand/logo.svg` (`brand/icons/icon-{16,32,48,128}.png`).
   - *Logo critique trail:* Round 1 explored five 32×32 SVG concepts (`mark-a`–`mark-e` in `brand/round1/`). Round 2 iterated three integer-grid-snapped, mask-free marks (`v1` open brackets, `v2` contained tile, `v3` boolean-carved separated cards in `brand/round2/`), settling on **`v2` (Hover tile)** for 16px toolbar visual weight parity on both light (`#FFFFFF`/`#F1F3F4`) and dark (`#202124`/`#292A2D`) Chrome toolbars. Final freeze (`brand/logo.svg`) widened the bracket opening (`M10 8H8V24H10 M22 8H24V24H22`) with `#0E8865` emerald + `#FFE48E` amber center dot.
 - **The "Buy $10" path (Settled):** Direct Wallet Standard / injected browser wallet swap via Jupiter Swap v1 (always opens the wallet's confirmation popup; never auto-buys), with graceful fallback to a pre-filled Jupiter web swap link and a live Solana Actions / Blink endpoint (`/api/actions/buy/:mint`) when no browser wallet is installed.
 - **Chains (Settled):** Full safety cards + Solana RPC authority cross-check + Buy $10 for Solana tokens, plus read-only market cards for major canonical non-Solana coins (`$BTC`, `$ETH`, `$DOGE`, etc.) so newcomers are never tricked by Solana copycats of non-Solana tickers.
