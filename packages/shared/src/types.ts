@@ -206,6 +206,8 @@ export interface CutData {
     bondingCurveSolscanUrl: string;
     coingeckoUrl: string | null;
   };
+  /** Claimed and sold SOL valued at CoinGecko's SOL/USD on each cashout day ("daily"), or partly at today's price where that history is unavailable ("mixed"). */
+  solPricing: "daily" | "mixed";
   currency: CurrencyCode;
   fxRate: number;
   fetchedAt: string;

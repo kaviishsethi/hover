@@ -270,6 +270,7 @@ export class CutService {
           bondingCurveSolscanUrl: `https://solscan.io/account/${encodeURIComponent(bcPda)}`,
           coingeckoUrl: null,
         },
+        solPricing: "daily",
         currency,
         fxRate: 1,
         fetchedAt,
@@ -284,6 +285,7 @@ export class CutService {
     const ammVaultAta = vaultOwner ? deriveAmmCreatorVaultAta(vaultOwner).toBase58() : null;
     const ammVaultUsdcAta = vaultOwner ? deriveAmmCreatorVaultAta(vaultOwner, USDC_MINT).toBase58() : null;
     const directCreatorWallet = !isFeeShared ? parsed.creator : null;
+    const solDailyPromise = this.cg.getSolUsdDaily().catch(() => new Map<string, number>());
 
     const [
       tokenRes,
@@ -371,15 +373,27 @@ export class CutService {
     const bag = creatorAudit?.bag ?? null;
     const claimedSol = fees ? fees.claimedSol : null;
     const claimedUsdc = fees ? fees.claimedUsdc : null;
-    const claimedUsd = claimedSol !== null && claimedUsdc !== null
-      ? (solUsd !== null ? claimedSol * solUsd + claimedUsdc : (claimedSol === 0 ? claimedUsdc : null))
-      : null;
+    // Value each cashout's SOL at CoinGecko's SOL/USD on the UTC day it happened (what the dev actually
+    // walked away with); fall back to today's price only for days outside the available history.
+    const solDaily = await solDailyPromise;
+    let pricedAtToday = false;
+    const solToUsd = (byDay: Map<string, number>): number | null => {
+      let usd = 0;
+      for (const [day, sol] of byDay) {
+        const dayPrice = solDaily.get(day);
+        if (dayPrice !== undefined) usd += sol * dayPrice;
+        else if (solUsd !== null) { usd += sol * solUsd; pricedAtToday = true; }
+        else return null;
+      }
+      return usd;
+    };
+    const claimedSolUsd = fees ? solToUsd(fees.claimedSolByDay) : null;
+    const claimedUsd = fees && claimedSolUsd !== null ? claimedSolUsd + fees.claimedUsdc : null;
 
     const soldSol = bag ? bag.soldSol : null;
     const soldUsdc = bag ? bag.soldUsdc : null;
-    const soldUsd = soldSol !== null && soldUsdc !== null
-      ? (solUsd !== null ? soldSol * solUsd + soldUsdc : (soldSol === 0 ? soldUsdc : null))
-      : null;
+    const soldSolUsd = bag ? solToUsd(bag.soldSolByDay) : null;
+    const soldUsd = bag && soldSolUsd !== null ? soldSolUsd + bag.soldUsdc : null;
 
     // Per-coin estimated fees from CoinGecko daily OHLCV × Pump.fun FeeConfig tiers.
     const ammCandles = pumpswapOhlcv?.data?.attributes?.ohlcv_list ?? [];
@@ -543,6 +557,7 @@ export class CutService {
         bondingCurveSolscanUrl: `https://solscan.io/account/${encodeURIComponent(bcPda)}`,
         coingeckoUrl,
       },
+      solPricing: pricedAtToday ? "mixed" : "daily",
       currency,
       fxRate,
       fetchedAt,

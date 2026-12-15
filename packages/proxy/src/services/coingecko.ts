@@ -185,4 +185,23 @@ export class CoinGeckoClient {
   async getSolUsd(): Promise<number | null> {
     return numeric((await this.simplePrice())?.solana?.usd);
   }
+
+  /**
+   * Daily SOL/USD closes keyed by UTC day ("YYYY-MM-DD"). Contract: /coins/{id}/market_chart returns one
+   * point per day at 00:00 UTC for ranges over 90 days (plus a latest point); the demo plan is limited to
+   * 365 days of history, so older days are simply absent and callers fall back to today's price.
+   */
+  async getSolUsdDaily(): Promise<Map<string, number>> {
+    const days = this.tier === "pro" ? 1000 : 365;
+    const chart = await this.get<{ prices?: [number, number][] }>(
+      `/coins/solana/market_chart?vs_currency=usd&days=${days}&interval=daily`, [], 3_600_000,
+    ).catch(() => null);
+    const byDay = new Map<string, number>();
+    for (const [ms, price] of chart?.prices ?? []) {
+      if (Number.isFinite(ms) && Number.isFinite(price) && price > 0) {
+        byDay.set(new Date(ms).toISOString().slice(0, 10), price);
+      }
+    }
+    return byDay;
+  }
 }

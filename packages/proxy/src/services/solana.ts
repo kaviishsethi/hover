@@ -111,6 +111,8 @@ export interface RpcTransaction {
 export interface CreatorFeeSummary {
   claimedSol: number;
   claimedUsdc: number;
+  /** SOL claimed per UTC day ("YYYY-MM-DD"; "" when the tx has no blockTime), for pricing at that day's SOL price. */
+  claimedSolByDay: Map<string, number>;
   claimCount: number;
   lastClaimAt: string | null;
   exampleClaimSig: string | null;
@@ -125,12 +127,22 @@ export interface CreatorBagSummary {
   soldTokensRaw: bigint;
   soldSol: number;
   soldUsdc: number;
+  /** SOL received from selling this bag per UTC day (same keys as claimedSolByDay). */
+  soldSolByDay: Map<string, number>;
   sellCount: number;
   movedOutRaw: bigint;
   movedOutCount: number;
   exampleSellSig: string | null;
   scanCapped: boolean;
   scannedTxs: number;
+}
+
+function utcDay(blockTime: number | null | undefined): string {
+  return typeof blockTime === "number" ? new Date(blockTime * 1000).toISOString().slice(0, 10) : "";
+}
+
+function addToDay(byDay: Map<string, number>, day: string, sol: number) {
+  if (sol > 0) byDay.set(day, (byDay.get(day) ?? 0) + sol);
 }
 
 export interface CreatorAuditResult {
@@ -288,6 +300,7 @@ function emptyBagSummary(scanCapped: boolean, scannedTxs: number): CreatorBagSum
     soldTokensRaw: 0n,
     soldSol: 0,
     soldUsdc: 0,
+    soldSolByDay: new Map(),
     sellCount: 0,
     movedOutRaw: 0n,
     movedOutCount: 0,
@@ -312,6 +325,7 @@ export function summarizeCreatorHistory(
   const seen = new Set<string>();
   let claimedLamports = 0n;
   let claimedUsdc = 0;
+  const claimedSolByDay = new Map<string, number>();
   let claimCount = 0;
   let latestClaimBlockTime = 0;
   let bestClaimSig: string | null = null;
@@ -323,6 +337,7 @@ export function summarizeCreatorHistory(
     soldTokensRaw: bigint;
     soldLamports: bigint;
     soldUsdc: number;
+    soldSolByDay: Map<string, number>;
     sellCount: number;
     movedOutRaw: bigint;
     movedOutCount: number;
@@ -338,6 +353,7 @@ export function summarizeCreatorHistory(
         soldTokensRaw: 0n,
         soldLamports: 0n,
         soldUsdc: 0,
+        soldSolByDay: new Map(),
         sellCount: 0,
         movedOutRaw: 0n,
         movedOutCount: 0,
@@ -370,6 +386,7 @@ export function summarizeCreatorHistory(
       const gainedUsdc = stableDelta > 0 ? stableDelta : 0;
       claimedLamports += gainedLamports;
       claimedUsdc += gainedUsdc;
+      addToDay(claimedSolByDay, utcDay(tx.blockTime), Number(gainedLamports) / 1e9);
       claimCount++;
       if (typeof tx.blockTime === "number" && tx.blockTime > latestClaimBlockTime) {
         latestClaimBlockTime = tx.blockTime;
@@ -409,6 +426,7 @@ export function summarizeCreatorHistory(
         bag.soldTokensRaw += outRaw;
         bag.soldLamports += gainedLamports;
         bag.soldUsdc += gainedUsdc;
+        addToDay(bag.soldSolByDay, utcDay(tx.blockTime), Number(gainedLamports) / 1e9);
         bag.sellCount++;
         const score = (Number(gainedLamports) / 1e9) * 100 + gainedUsdc;
         if (sig && score > bag.bestSellScore) {
@@ -440,6 +458,7 @@ export function summarizeCreatorHistory(
       soldTokensRaw: entry.soldTokensRaw,
       soldSol: Number(entry.soldLamports) / 1e9,
       soldUsdc: entry.soldUsdc,
+      soldSolByDay: entry.soldSolByDay,
       sellCount: entry.sellCount,
       movedOutRaw: entry.movedOutRaw,
       movedOutCount: entry.movedOutCount,
@@ -453,6 +472,7 @@ export function summarizeCreatorHistory(
     fees: {
       claimedSol: Number(claimedLamports) / 1e9,
       claimedUsdc,
+      claimedSolByDay,
       claimCount,
       lastClaimAt: latestClaimBlockTime > 0 ? new Date(latestClaimBlockTime * 1000).toISOString() : null,
       exampleClaimSig: bestClaimSig,

@@ -461,7 +461,9 @@ function TheCut({ mint, symbol, currency, services }: {
             <p className="cut-note">
               Fee claims, bag sales, and unclaimed vaults are exact onchain totals
               {vault.scanCapped ? ` (scanned last ${vault.scannedTxs.toLocaleString("en-US")} creator txs — lower bound)` : ""}.
-              {" "}SOL is valued at today's price. Per-coin fees are estimated from CoinGecko daily volume.
+              {" "}SOL is valued at CoinGecko's SOL price on the day of each cashout
+              {cut.solPricing === "mixed" ? " (today's price where that history is unavailable)" : ""}.
+              {" "}Per-coin fees are estimated from CoinGecko daily volume.
             </p>
             <p className="pill" data-tone="neutral"><span className="dot" />Solana RPC + CoinGecko</p>
             <p className="links">

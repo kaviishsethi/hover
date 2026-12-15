@@ -294,7 +294,7 @@ describe("pump.fun PDAs and account decoding", () => {
 });
 
 describe("/api/cut route", () => {
-  function mockUpstreams(opts: { pumpFun: boolean; helius: boolean; capped?: boolean }) {
+  function mockUpstreams(opts: { pumpFun: boolean; helius: boolean; capped?: boolean; solHistory?: Record<string, number> }) {
     const bcPda = deriveBondingCurvePda(LIVE_MINT).toBase58();
     const bcVault = deriveCreatorVaultPda(LIVE_CREATOR).toBase58();
     const ammVaultAta = deriveAmmCreatorVaultAta(LIVE_CREATOR).toBase58();
@@ -445,6 +445,9 @@ describe("/api/cut route", () => {
 
       const path = u.pathname.replace(/^\/api\/v3/, "");
       if (path === "/simple/price") return Response.json({ "usd-coin": { usd: 1 }, solana: { usd: 150 } });
+      if (path === "/coins/solana/market_chart" && opts.solHistory) {
+        return Response.json({ prices: Object.entries(opts.solHistory).map(([day, usd]) => [Date.parse(`${day}T00:00:00Z`), usd]) });
+      }
       if (path.endsWith(`/tokens/${LIVE_MINT}`)) {
         return Response.json({
           data: {
@@ -530,12 +533,29 @@ describe("/api/cut route", () => {
     );
     expect(body.summary).not.toContain("est.");
     expect(body.summary).not.toContain("≥");
+    // No CoinGecko SOL history in this mock, so SOL falls back to today's $150 and the response says so.
+    expect(body.solPricing).toBe("mixed");
     expect(getHeliusCalls()).toBe(2);
 
     // Different currency misses CutData cache key but reuses cached creator fees + bag scan (0 new Helius calls).
     const resEur = await app.request(`/api/cut?mint=${LIVE_MINT}&currency=eur`);
     expect(resEur.status).toBe(200);
     expect(getHeliusCalls()).toBe(2);
+  });
+
+  it("values each cashout at CoinGecko's SOL price on the day it happened", async () => {
+    const day = (blockTime: number) => new Date(blockTime * 1000).toISOString().slice(0, 10);
+    // Claim (20 SOL) on the claim day at $100; bag sale (10 SOL) on the sell day at $200. Today's price is $150.
+    const { app } = mockUpstreams({
+      pumpFun: true, helius: true, solHistory: { [day(1797200000)]: 100, [day(1797000000)]: 200 },
+    });
+    const body = await (await app.request(`/api/cut?mint=${LIVE_MINT}`)).json();
+    expect(body.vault.claimedUsd).toBeCloseTo(2_000, 6);
+    expect(body.devBag.soldUsd).toBeCloseTo(2_000, 6);
+    expect(body.solPricing).toBe("daily");
+    expect(body.summary).toBe(
+      "Dev cashed out $4K: $2K fees (all their coins) + $2K selling this bag · −93% from peak",
+    );
   });
 
   it("marks the headline with ≥ when creator history pagination hits the page cap", async () => {
