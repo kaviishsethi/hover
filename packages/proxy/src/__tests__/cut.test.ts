@@ -292,6 +292,28 @@ describe("pump.fun PDAs and account decoding", () => {
     expect(bag.movedOutRaw).toBe(20_000_000_000_000n);
     expect(bag.movedOutCount).toBe(1);
   });
+
+  it("counts only the pump.fun coins the creator paid to launch (create / create_v2)", () => {
+    const sysvar = "11111111111111111111111111111111";
+    const launch = (sig: string, data: string, accounts: string[]): RpcTransaction => ({
+      blockTime: 1797100000,
+      transaction: {
+        signatures: [sig],
+        message: { accountKeys: [LIVE_CREATOR], instructions: [{ programId: PUMP_PROGRAM_ID.toBase58(), accounts, data }] },
+      },
+      meta: { err: null, preBalances: [1_000_000_000], postBalances: [980_000_000] },
+    });
+    const filler = Array(6).fill(sysvar);
+    const summary = summarizeCreatorHistory([
+      // create_v2: user is account 5
+      launch("createV2Sig", "LZWUE3kB7TBkZt5aUfVvG6afoqZzWkttX", [LIVE_MINT, ...filler.slice(0, 4), LIVE_CREATOR, sysvar, sysvar]),
+      // create: user is account 7
+      launch("createSig", "3CY6NBD4qxpawVkygHfS7MU6chZ7ZHFN7", [PNUT_MINT, ...filler, LIVE_CREATOR]),
+      // someone else paid for this launch
+      launch("otherSig", "LZWUE3kB7TBkZt5aUfVvG6afoqZzWkttX", [USDC, ...filler.slice(0, 4), OTHER_WALLET, sysvar, sysvar]),
+    ], LIVE_CREATOR, false);
+    expect([...summary.fees.launchedMints].sort()).toEqual([LIVE_MINT, PNUT_MINT].sort());
+  });
 });
 
 describe("/api/cut route", () => {

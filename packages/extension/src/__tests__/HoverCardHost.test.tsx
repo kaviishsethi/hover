@@ -215,7 +215,7 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
   expect(screen.getByText("Farmer")).toBeTruthy();
   expect(screen.getByText(/Dev cashed out ≥ \$41\.18K/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Breakdown" }));
-  expect(screen.getByText("Fee claims cashed out (all coins)")).toBeTruthy();
+  expect(screen.getByText("Fee claims cashed out (dev-wide)")).toBeTruthy();
   expect(screen.getByText("Sold this bag for")).toBeTruthy();
   expect(screen.getByText("Moved to other wallets")).toBeTruthy();
   expect(screen.getByText("Fees this coin generated (est.)")).toBeTruthy();

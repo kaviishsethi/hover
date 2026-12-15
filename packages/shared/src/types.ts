@@ -176,6 +176,8 @@ export interface CutData {
     exampleClaimSig: string | null;
     scanCapped: boolean;
     scannedTxs: number;
+    /** Coins the creator wallet launched itself on pump.fun within the scan; null when this coin's launch isn't among them. */
+    launchedCoins: number | null;
   };
   /** Per-coin estimated fees & market history from CoinGecko OHLCV × Pump.fun fee tiers. */
   coin: {

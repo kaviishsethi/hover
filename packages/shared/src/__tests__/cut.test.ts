@@ -91,6 +91,16 @@ describe("evaluateCutVerdict", () => {
     expect(res.summary).not.toContain("≥");
   });
 
+  it("names which coins the creator-wide fees cover when the dev's own launches are known", () => {
+    const fees = (o: Partial<CutVerdictInput>) => evaluateCutVerdict(base({
+      claimedSol: 230, claimedUsd: 33_350, devSoldPct: 100, devCurrentHoldingPct: 0, priceDropFromPeakPct: -73, ...o,
+    })).summary;
+    expect(fees({ launchedCoins: 1 })).toContain("fees (their only launch)");
+    expect(fees({ launchedCoins: 9, scanCapped: true })).toContain("fees (all 9+ of their launches)");
+    expect(fees({ launchedCoins: 1, scanCapped: true })).toContain("fees (all their coins)");
+    expect(fees({ launchedCoins: null })).toContain("fees (all their coins)");
+  });
+
   it("formats mixed SOL and USDC exact cashouts cleanly", () => {
     const res = evaluateCutVerdict(base({
       claimedSol: 0.0003,

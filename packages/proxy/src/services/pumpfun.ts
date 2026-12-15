@@ -251,7 +251,7 @@ export class CutService {
           unclaimedSol: null, unclaimedUsdc: null, unclaimedUsd: null,
           claimedSol: null, claimedUsdc: null, claimedUsd: null,
           claimCount: 0, lastClaimAt: null, exampleClaimSig: null,
-          scanCapped: false, scannedTxs: 0,
+          scanCapped: false, scannedTxs: 0, launchedCoins: null,
         },
         coin: {
           estimatedFeesUsd: null, effectiveFeeBps: null,
@@ -479,6 +479,7 @@ export class CutService {
 
     const scanCapped = fees?.scanCapped ?? false;
     const scannedTxs = fees?.scannedTxs ?? 0;
+    const launchedCoins = fees?.launchedMints.has(mint) ? fees.launchedMints.size : null;
 
     // Wallets that received this coin straight from the creator (onchain), matched against CoinGecko's
     // top 50 sellers of the coin: catches a dev selling through other wallets instead of their own.
@@ -509,6 +510,7 @@ export class CutService {
       movedOutPct,
       scanCapped,
       scannedTxs,
+      launchedCoins,
       linkedSoldUsd,
       linkedWalletCount: linkedWallets.length,
       devCurrentHoldingPct: currentHoldingPct,
@@ -545,6 +547,7 @@ export class CutService {
         exampleClaimSig,
         scanCapped,
         scannedTxs,
+        launchedCoins,
       },
       coin: {
         estimatedFeesUsd,

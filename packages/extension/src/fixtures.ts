@@ -217,6 +217,7 @@ function makeCutFixture(
     exampleClaimSig?: string | null;
     scanCapped?: boolean;
     scannedTxs?: number;
+    launchedCoins?: number;
     currentHoldingPct: number;
     launchBuyPct: number;
     soldPct: number;
@@ -262,6 +263,7 @@ function makeCutFixture(
     movedOutPct: opts.movedOutPct,
     scanCapped,
     scannedTxs,
+    launchedCoins: opts.launchedCoins ?? null,
     linkedSoldUsd,
     linkedWalletCount: linked.length,
     devCurrentHoldingPct: opts.currentHoldingPct,
@@ -291,6 +293,7 @@ function makeCutFixture(
       exampleClaimSig,
       scanCapped,
       scannedTxs,
+      launchedCoins: opts.launchedCoins ?? null,
     },
     coin: {
       estimatedFeesUsd: opts.estimatedFeesUsd,
@@ -346,6 +349,7 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
   exampleClaimSig: "5SampleFarmerClaimTx111111111111111111111111111111111111111111111111111111111111111111",
   scanCapped: true,
   scannedTxs: 1000,
+  launchedCoins: 9,
   currentHoldingPct: 0,
   launchBuyPct: 6.4,
   soldPct: 100,
@@ -374,6 +378,7 @@ export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZm
   exampleClaimSig: "4SampleBuilderClaimTx11111111111111111111111111111111111111111111111111111111111111111",
   scanCapped: false,
   scannedTxs: 38,
+  launchedCoins: 1,
   currentHoldingPct: 4.1,
   launchBuyPct: 4.8,
   soldPct: 15,
@@ -454,7 +459,7 @@ export function cutFixture(mint: string): CutData {
       bondingCurveVault: null, ammVaultAta: null,
       unclaimedSol: null, unclaimedUsdc: null, unclaimedUsd: null,
       claimedSol: null, claimedUsdc: null, claimedUsd: null,
-      claimCount: 0, lastClaimAt: null, exampleClaimSig: null, scanCapped: false, scannedTxs: 0,
+      claimCount: 0, lastClaimAt: null, exampleClaimSig: null, scanCapped: false, scannedTxs: 0, launchedCoins: null,
     },
     coin: {
       estimatedFeesUsd: null, effectiveFeeBps: null, lifetimeVolumeUsd: null, volume24hUsd: null,

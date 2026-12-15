@@ -408,7 +408,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
             )}
             <dl className="cut-rows">
               <div className="cut-row">
-                <dt>Fee claims cashed out (all coins)</dt>
+                <dt>Fee claims cashed out (dev-wide)</dt>
                 <dd className="num">
                   {formatExactTake(
                     vault.claimedSol,
@@ -464,6 +464,14 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
                   {formatExactTake(vault.unclaimedSol, vault.unclaimedUsdc, vault.unclaimedUsd, money)}
                 </dd>
               </div>
+              {vault.launchedCoins !== null && (
+                <div className="cut-row">
+                  <dt>Coins this dev launched</dt>
+                  <dd className="num">
+                    {vault.launchedCoins === 1 && !vault.scanCapped ? "1 (this one)" : `${vault.launchedCoins}${vault.scanCapped ? "+" : ""}`}
+                  </dd>
+                </div>
+              )}
               <div className="cut-row">
                 <dt>Scan coverage</dt>
                 <dd className="num">

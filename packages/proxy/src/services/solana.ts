@@ -40,6 +40,23 @@ export const PUMP_CLAIM_DISCRIMINATORS: Record<string, Map<string, { name: strin
   ]),
 };
 
+/**
+ * Pump `create` / `create_v2` discriminators and the index of the paying `user` account, from
+ * pump-public-docs idl/pump.json. The new mint is account 0 in both.
+ */
+const PUMP_CREATE_USER_INDEX = new Map([
+  ["181ec828051c0777", 7],
+  ["d6904cec5f8b31b4", 5],
+]);
+
+/** The mint a Pump create instruction launches when `creator` paid for it, else null. */
+export function matchPumpCreateInstruction(ix: RpcInstruction, creator: string): string | null {
+  if (ix.programId !== PUMP_PROGRAM || !Array.isArray(ix.accounts)) return null;
+  const userIndex = PUMP_CREATE_USER_INDEX.get(instructionDiscriminatorHex(ix.data) ?? "");
+  if (userIndex === undefined || ix.accounts[userIndex] !== creator) return null;
+  return ix.accounts[0] ?? null;
+}
+
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 /** Rent-reclaim safety buffer (~0.0025 SOL > 0.002039 SOL ATA rent) when closeAccount runs in a non-infra tx. */
 const RENT_RECLAIM_BUFFER_LAMPORTS = 2_500_000n;
@@ -120,6 +137,8 @@ export interface CreatorFeeSummary {
   scannedTxs: number;
   /** Mints touched by the creator during this scan (used to safely serve 0-activity cache hits). */
   touchedMints: Set<string>;
+  /** Mints this wallet launched itself on pump.fun (create / create_v2 it paid for) within the scan. */
+  launchedMints: Set<string>;
 }
 
 export interface CreatorBagSummary {
@@ -350,6 +369,7 @@ export function summarizeCreatorHistory(
   let bestClaimScore = -1;
 
   const touchedMints = new Set<string>();
+  const launchedMints = new Set<string>();
   const bags = new Map<string, {
     acquiredRaw: bigint;
     soldTokensRaw: bigint;
@@ -396,6 +416,10 @@ export function summarizeCreatorHistory(
     if (tx.meta?.err != null) continue;
 
     const ixs = txAllInstructions(tx);
+    for (const ix of ixs) {
+      const launched = matchPumpCreateInstruction(ix, creator);
+      if (launched) launchedMints.add(launched);
+    }
     const tokenDeltas = ownerTokenDeltas(tx, creator);
     const solDelta = creatorSolAndWsolDelta(tx, creator, tokenDeltas);
     const stableDelta = creatorStableUsdDelta(tokenDeltas);
@@ -501,6 +525,7 @@ export function summarizeCreatorHistory(
       scanCapped,
       scannedTxs,
       touchedMints,
+      launchedMints,
     },
     bagsByMint,
   };

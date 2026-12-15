@@ -66,6 +66,8 @@ export interface CutVerdictInput {
   movedOutPct?: number | null;
   scanCapped?: boolean;
   scannedTxs?: number;
+  /** Coins the creator launched itself (null/undefined when unknown); names the scope of creator-wide fees. */
+  launchedCoins?: number | null;
   /** USD sold (CoinGecko top traders) by wallets that received this coin directly from the creator. */
   linkedSoldUsd?: number | null;
   linkedWalletCount?: number;
@@ -139,6 +141,15 @@ function exactCashedOutUsd(input: CutVerdictInput): number | null {
   return (feeUsd ?? 0) + (bagUsd ?? 0) + (input.linkedSoldUsd ?? 0);
 }
 
+/** Fee claims are creator-wide: say which coins that covers when the creator's own launches are known. */
+function feeScopeLabel(input: CutVerdictInput): string {
+  if (input.isFeeShared) return "shared";
+  const launched = input.launchedCoins ?? null;
+  if (launched === 1 && !input.scanCapped) return "their only launch";
+  if (launched !== null && launched > 1) return `all ${launched}${input.scanCapped ? "+" : ""} of their launches`;
+  return "all their coins";
+}
+
 function buildBagContext(input: CutVerdictInput): string | null {
   const movedOutPct = input.movedOutPct ?? null;
   const holdPct = input.devCurrentHoldingPct;
@@ -185,7 +196,7 @@ function buildSummary(input: CutVerdictInput, verdict: CutVerdict): string {
     usd !== null ? formatMoney(usd, currency, fxRate) : formatAssetMix(sol, usdc, currency, fxRate);
   const feeAmt = amount(feeUsd, feeSol, feeUsdc);
   const bagAmt = amount(bagUsd, bagSol, bagUsdc);
-  const feeScope = input.isFeeShared ? "shared" : "all their coins";
+  const feeScope = feeScopeLabel(input);
   // Bag context sits after the cashout; it gives way to the linked-wallet sales when those exist.
   let context: string | null = null;
   const linkedPart = (input.linkedSoldUsd ?? 0) >= 1 && (input.linkedWalletCount ?? 0) > 0
