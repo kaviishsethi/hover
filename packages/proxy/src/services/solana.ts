@@ -3,10 +3,52 @@ import { Cache } from "../cache.js";
 
 export const SOL = "So11111111111111111111111111111111111111112";
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+const PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+const PUMP_AMM_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
 const programs = {
   TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA: "spl-token",
   TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: "token-2022",
 } as const;
+
+/** Non-DEX infrastructure programs: txs using only these never represent token sales. */
+const INFRASTRUCTURE_PROGRAMS = new Set([
+  "11111111111111111111111111111111",
+  "ComputeBudget111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+  "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo",
+]);
+
+/**
+ * Verified 8-byte Anchor instruction discriminators from github.com/pump-fun/pump-public-docs IDLs:
+ * - pump.json: collect_creator_fee, collect_creator_fee_v2, distribute_creator_fees, distribute_creator_fees_v2
+ * - pump_amm.json: collect_coin_creator_fee
+ * `beneficiaryIndex` identifies which instruction account holds the creator when applicable.
+ */
+export const PUMP_CLAIM_DISCRIMINATORS: Record<string, Map<string, { name: string; beneficiaryIndex: number | null }>> = {
+  [PUMP_PROGRAM]: new Map([
+    ["1416567bc61cdb84", { name: "collect_creator_fee", beneficiaryIndex: 0 }],
+    ["cf118af204221338", { name: "collect_creator_fee_v2", beneficiaryIndex: 0 }],
+    ["a572670079cef751", { name: "distribute_creator_fees", beneficiaryIndex: null }],
+    ["ffcb134ff444089f", { name: "distribute_creator_fees_v2", beneficiaryIndex: null }],
+  ]),
+  [PUMP_AMM_PROGRAM]: new Map([
+    ["a039592ab58b2b42", { name: "collect_coin_creator_fee", beneficiaryIndex: 2 }],
+  ]),
+};
+
+const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+/** Rent-reclaim safety buffer (~0.0025 SOL > 0.002039 SOL ATA rent) when closeAccount runs in a non-infra tx. */
+const RENT_RECLAIM_BUFFER_LAMPORTS = 2_500_000n;
+const HELIUS_CREATOR_PAGE_LIMIT = 100;
+const HELIUS_CREATOR_MAX_PAGES = 10;
+const CREATOR_SCAN_TIME_BUDGET_MS = 5_500;
+const PUBLIC_CREATOR_SIG_CAP = 40;
+const PUBLIC_CREATOR_TX_FETCH_CAP = 20;
+const CREATOR_AUDIT_CACHE_TTL_MS = 180_000;
 
 export type MintState = { ok: false } | {
   ok: true;
@@ -37,6 +79,13 @@ export interface RpcTokenBalance {
   uiTokenAmount?: { amount?: string; decimals?: number; uiAmount?: number | null };
 }
 
+export interface RpcInstruction {
+  programId?: string;
+  accounts?: string[];
+  data?: string;
+  parsed?: { type?: string; info?: Record<string, unknown> } | string;
+}
+
 export interface RpcTransaction {
   slot?: number;
   blockTime?: number | null;
@@ -45,6 +94,7 @@ export interface RpcTransaction {
     signatures?: string[];
     message?: {
       accountKeys?: (string | { pubkey: string; signer?: boolean; writable?: boolean })[];
+      instructions?: RpcInstruction[];
     };
   };
   meta?: {
@@ -53,21 +103,45 @@ export interface RpcTransaction {
     postBalances?: number[];
     preTokenBalances?: RpcTokenBalance[];
     postTokenBalances?: RpcTokenBalance[];
+    innerInstructions?: { index?: number; instructions?: RpcInstruction[] }[];
     loadedAddresses?: { writable?: string[]; readonly?: string[] };
   };
 }
 
-export interface VaultClaimSummary {
+export interface CreatorFeeSummary {
   claimedSol: number;
+  claimedUsdc: number;
   claimCount: number;
   lastClaimAt: string | null;
+  exampleClaimSig: string | null;
+  scanCapped: boolean;
+  scannedTxs: number;
+  /** Mints touched by the creator during this scan (used to safely serve 0-activity cache hits). */
+  touchedMints: Set<string>;
+}
+
+export interface CreatorBagSummary {
+  acquiredRaw: bigint;
+  soldTokensRaw: bigint;
+  soldSol: number;
+  soldUsdc: number;
+  sellCount: number;
+  movedOutRaw: bigint;
+  movedOutCount: number;
+  exampleSellSig: string | null;
   scanCapped: boolean;
   scannedTxs: number;
 }
 
-const HELIUS_VAULT_TX_CAP = 100;
-const PUBLIC_VAULT_SIG_CAP = 20;
-const PUBLIC_VAULT_TX_FETCH_CAP = 12;
+export interface CreatorAuditResult {
+  fees: CreatorFeeSummary;
+  bag: CreatorBagSummary;
+}
+
+interface CreatorScanBundle {
+  fees: CreatorFeeSummary;
+  bagsByMint: Map<string, CreatorBagSummary>;
+}
 
 function authority(value: unknown): AuthorityStatus {
   if (value === null) return "revoked";
@@ -85,74 +159,316 @@ function txAccountKeys(tx: RpcTransaction): string[] {
   return [...base, ...loadedW, ...loadedR];
 }
 
+function txAllInstructions(tx: RpcTransaction): RpcInstruction[] {
+  const out: RpcInstruction[] = [];
+  for (const ix of tx.transaction?.message?.instructions ?? []) out.push(ix);
+  for (const group of tx.meta?.innerInstructions ?? []) {
+    for (const ix of group.instructions ?? []) out.push(ix);
+  }
+  return out;
+}
+
+/** Decodes a Base58 string to bytes without external dependencies. */
+export function decodeBase58(input: string): Uint8Array | null {
+  if (!input) return null;
+  let value = 0n;
+  for (let i = 0; i < input.length; i++) {
+    const idx = BASE58_ALPHABET.indexOf(input[i]);
+    if (idx < 0) return null;
+    value = value * 58n + BigInt(idx);
+  }
+  const bytes: number[] = [];
+  while (value > 0n) {
+    bytes.push(Number(value & 0xffn));
+    value >>= 8n;
+  }
+  bytes.reverse();
+  let leadingZeros = 0;
+  for (let i = 0; i < input.length && input[i] === "1"; i++) leadingZeros++;
+  const out = new Uint8Array(leadingZeros + bytes.length);
+  out.set(bytes, leadingZeros);
+  return out;
+}
+
+function instructionDiscriminatorHex(data: string | undefined): string | null {
+  if (!data) return null;
+  const decoded = decodeBase58(data);
+  if (!decoded || decoded.length < 8) return null;
+  let hex = "";
+  for (let i = 0; i < 8; i++) hex += decoded[i].toString(16).padStart(2, "0");
+  return hex;
+}
+
 /**
- * Sums SOL/WSOL leaving the Pump bonding-curve creator vault and PumpSwap creator vault ATA.
- * Deduplicates by transaction signature and ignores internal AMM→bonding-curve sweeps on
- * fee-shared coins so payouts are never double-counted.
+ * Checks whether an instruction is a Pump.fun or PumpSwap creator fee claim/distribution
+ * that targets `creator` (when a beneficiary account index is defined by the IDL).
  */
-export function summarizeVaultClaims(
+export function matchPumpClaimInstruction(ix: RpcInstruction, creator: string): string | null {
+  if (!ix.programId || !ix.data) return null;
+  const map = PUMP_CLAIM_DISCRIMINATORS[ix.programId];
+  if (!map) return null;
+  const disc = instructionDiscriminatorHex(ix.data);
+  if (!disc) return null;
+  const entry = map.get(disc);
+  if (!entry) return null;
+  if (entry.beneficiaryIndex !== null && Array.isArray(ix.accounts) && ix.accounts.length > entry.beneficiaryIndex) {
+    if (ix.accounts[entry.beneficiaryIndex] !== creator) return null;
+  }
+  return entry.name;
+}
+
+function ownerTokenDeltas(tx: RpcTransaction, owner: string): Map<string, { delta: bigint; decimals: number }> {
+  const preMap = new Map<string, { amount: bigint; decimals: number }>();
+  const postMap = new Map<string, { amount: bigint; decimals: number }>();
+  for (const b of tx.meta?.preTokenBalances ?? []) {
+    if (b.owner !== owner || !b.uiTokenAmount?.amount) continue;
+    const prev = preMap.get(b.mint);
+    const decimals = typeof b.uiTokenAmount.decimals === "number" ? b.uiTokenAmount.decimals : (prev?.decimals ?? 6);
+    preMap.set(b.mint, { amount: (prev?.amount ?? 0n) + BigInt(b.uiTokenAmount.amount), decimals });
+  }
+  for (const b of tx.meta?.postTokenBalances ?? []) {
+    if (b.owner !== owner || !b.uiTokenAmount?.amount) continue;
+    const prev = postMap.get(b.mint);
+    const decimals = typeof b.uiTokenAmount.decimals === "number" ? b.uiTokenAmount.decimals : (prev?.decimals ?? 6);
+    postMap.set(b.mint, { amount: (prev?.amount ?? 0n) + BigInt(b.uiTokenAmount.amount), decimals });
+  }
+  const deltas = new Map<string, { delta: bigint; decimals: number }>();
+  for (const mint of new Set([...preMap.keys(), ...postMap.keys()])) {
+    const pre = preMap.get(mint);
+    const post = postMap.get(mint);
+    const delta = (post?.amount ?? 0n) - (pre?.amount ?? 0n);
+    if (delta !== 0n) {
+      deltas.set(mint, { delta, decimals: post?.decimals ?? pre?.decimals ?? 6 });
+    }
+  }
+  return deltas;
+}
+
+function creatorSolAndWsolDelta(tx: RpcTransaction, creator: string, tokenDeltas: Map<string, { delta: bigint; decimals: number }>): bigint {
+  const keys = txAccountKeys(tx);
+  const idx = keys.indexOf(creator);
+  let lamports = 0n;
+  if (idx >= 0) {
+    const pre = BigInt(tx.meta?.preBalances?.[idx] ?? 0);
+    const post = BigInt(tx.meta?.postBalances?.[idx] ?? 0);
+    lamports += post - pre;
+  }
+  const wsol = tokenDeltas.get(SOL);
+  if (wsol) lamports += wsol.delta;
+  return lamports;
+}
+
+function creatorStableUsdDelta(tokenDeltas: Map<string, { delta: bigint; decimals: number }>): number {
+  let usd = 0;
+  for (const stableMint of [USDC, USDT]) {
+    const entry = tokenDeltas.get(stableMint);
+    if (entry && entry.delta > 0n) {
+      usd += Number(entry.delta) / 10 ** entry.decimals;
+    }
+  }
+  return usd;
+}
+
+function isPureInfrastructureTx(ixs: RpcInstruction[]): boolean {
+  return ixs.length > 0 && ixs.every(ix => !ix.programId || INFRASTRUCTURE_PROGRAMS.has(ix.programId));
+}
+
+function hasCloseAccountToCreator(ixs: RpcInstruction[], creator: string): boolean {
+  for (const ix of ixs) {
+    if (typeof ix.parsed === "object" && ix.parsed?.type === "closeAccount") {
+      if (ix.parsed.info?.destination === creator) return true;
+    }
+  }
+  return false;
+}
+
+function emptyBagSummary(scanCapped: boolean, scannedTxs: number): CreatorBagSummary {
+  return {
+    acquiredRaw: 0n,
+    soldTokensRaw: 0n,
+    soldSol: 0,
+    soldUsdc: 0,
+    sellCount: 0,
+    movedOutRaw: 0n,
+    movedOutCount: 0,
+    exampleSellSig: null,
+    scanCapped,
+    scannedTxs,
+  };
+}
+
+/**
+ * Parses a creator wallet's transaction history in a single pass to compute:
+ * 1. Creator-wide exact Pump.fun / PumpSwap creator fee claims (SOL + WSOL + USDC/USDT).
+ * 2. Per-mint exact bag sale proceeds (SOL + WSOL + USDC/USDT) vs tokens moved to other wallets.
+ *
+ * Never extrapolates: `scanCapped` propagates verbatim so callers display "≥" lower bounds when incomplete.
+ */
+export function summarizeCreatorHistory(
   txs: RpcTransaction[],
-  bcVault: string,
-  ammVaultAta: string | null,
-  isFeeShared: boolean,
+  creator: string,
   scanCapped: boolean,
-): VaultClaimSummary {
+): CreatorScanBundle {
   const seen = new Set<string>();
   let claimedLamports = 0n;
+  let claimedUsdc = 0;
   let claimCount = 0;
-  let latestBlockTime = 0;
+  let latestClaimBlockTime = 0;
+  let bestClaimSig: string | null = null;
+  let bestClaimScore = -1;
 
+  const touchedMints = new Set<string>();
+  const bags = new Map<string, {
+    acquiredRaw: bigint;
+    soldTokensRaw: bigint;
+    soldLamports: bigint;
+    soldUsdc: number;
+    sellCount: number;
+    movedOutRaw: bigint;
+    movedOutCount: number;
+    bestSellSig: string | null;
+    bestSellScore: number;
+  }>();
+
+  const getBag = (mint: string) => {
+    let entry = bags.get(mint);
+    if (!entry) {
+      entry = {
+        acquiredRaw: 0n,
+        soldTokensRaw: 0n,
+        soldLamports: 0n,
+        soldUsdc: 0,
+        sellCount: 0,
+        movedOutRaw: 0n,
+        movedOutCount: 0,
+        bestSellSig: null,
+        bestSellScore: -1,
+      };
+      bags.set(mint, entry);
+    }
+    return entry;
+  };
+
+  let uniqueCount = 0;
   for (const tx of txs) {
     const sig = txSignature(tx);
     if (sig) {
       if (seen.has(sig)) continue;
       seen.add(sig);
     }
+    uniqueCount++;
     if (tx.meta?.err != null) continue;
-    const keys = txAccountKeys(tx);
-    const bcIdx = keys.indexOf(bcVault);
-    const ammIdx = ammVaultAta ? keys.indexOf(ammVaultAta) : -1;
 
-    let txClaimed = 0n;
-    let bcIncreased = false;
+    const ixs = txAllInstructions(tx);
+    const tokenDeltas = ownerTokenDeltas(tx, creator);
+    const solDelta = creatorSolAndWsolDelta(tx, creator, tokenDeltas);
+    const stableDelta = creatorStableUsdDelta(tokenDeltas);
 
-    if (bcIdx >= 0) {
-      const pre = BigInt(tx.meta?.preBalances?.[bcIdx] ?? 0);
-      const post = BigInt(tx.meta?.postBalances?.[bcIdx] ?? 0);
-      if (post < pre) txClaimed += pre - post;
-      else if (post > pre) bcIncreased = true;
-    }
-
-    if (ammIdx >= 0) {
-      const preB = tx.meta?.preTokenBalances?.find(b => b.accountIndex === ammIdx);
-      const postB = tx.meta?.postTokenBalances?.find(b => b.accountIndex === ammIdx);
-      const preAmt = BigInt(preB?.uiTokenAmount?.amount ?? "0");
-      const postAmt = BigInt(postB?.uiTokenAmount?.amount ?? "0");
-      if (postAmt < preAmt && !(isFeeShared && bcIncreased)) {
-        txClaimed += preAmt - postAmt;
+    const isClaim = ixs.some(ix => matchPumpClaimInstruction(ix, creator) !== null);
+    if (isClaim && (solDelta > 0n || stableDelta > 0)) {
+      const gainedLamports = solDelta > 0n ? solDelta : 0n;
+      const gainedUsdc = stableDelta > 0 ? stableDelta : 0;
+      claimedLamports += gainedLamports;
+      claimedUsdc += gainedUsdc;
+      claimCount++;
+      if (typeof tx.blockTime === "number" && tx.blockTime > latestClaimBlockTime) {
+        latestClaimBlockTime = tx.blockTime;
+      }
+      // Pick the largest claim tx as the example Solscan proof link (approx USD ranking: ~100/SOL + USDC).
+      const score = (Number(gainedLamports) / 1e9) * 100 + gainedUsdc;
+      if (sig && score > bestClaimScore) {
+        bestClaimScore = score;
+        bestClaimSig = sig;
       }
     }
 
-    if (txClaimed > 0n) {
-      claimedLamports += txClaimed;
-      claimCount++;
-      if (typeof tx.blockTime === "number" && tx.blockTime > latestBlockTime) {
-        latestBlockTime = tx.blockTime;
+    // Track bag activity for every non-quote SPL mint whose creator balance changed.
+    const pureInfra = isPureInfrastructureTx(ixs);
+    const closeRefund = hasCloseAccountToCreator(ixs, creator);
+    const solThreshold = closeRefund ? RENT_RECLAIM_BUFFER_LAMPORTS : 0n;
+
+    // Collect decreased non-quote mints to avoid duplicating proceeds if multiple mints sold in one tx.
+    const decreasedMints: [string, bigint][] = [];
+    for (const [mint, { delta }] of tokenDeltas) {
+      if (mint === SOL || mint === USDC || mint === USDT) continue;
+      touchedMints.add(mint);
+      if (delta > 0n) {
+        getBag(mint).acquiredRaw += delta;
+      } else if (delta < 0n) {
+        decreasedMints.push([mint, -delta]);
+      }
+    }
+
+    if (decreasedMints.length > 0) {
+      const receivedProceeds = !isClaim && !pureInfra && (solDelta > solThreshold || stableDelta > 0);
+      if (receivedProceeds && decreasedMints.length === 1) {
+        const [mint, outRaw] = decreasedMints[0];
+        const bag = getBag(mint);
+        const gainedLamports = solDelta > 0n ? solDelta : 0n;
+        const gainedUsdc = stableDelta > 0 ? stableDelta : 0;
+        bag.soldTokensRaw += outRaw;
+        bag.soldLamports += gainedLamports;
+        bag.soldUsdc += gainedUsdc;
+        bag.sellCount++;
+        const score = (Number(gainedLamports) / 1e9) * 100 + gainedUsdc;
+        if (sig && score > bag.bestSellScore) {
+          bag.bestSellScore = score;
+          bag.bestSellSig = sig;
+        }
+      } else if (receivedProceeds && decreasedMints.length > 1) {
+        // Multi-mint sell tx: credit token outflow conservatively as moved out rather than inventing a split of proceeds.
+        for (const [mint, outRaw] of decreasedMints) {
+          const bag = getBag(mint);
+          bag.movedOutRaw += outRaw;
+          bag.movedOutCount++;
+        }
+      } else {
+        for (const [mint, outRaw] of decreasedMints) {
+          const bag = getBag(mint);
+          bag.movedOutRaw += outRaw;
+          bag.movedOutCount++;
+        }
       }
     }
   }
 
+  const scannedTxs = uniqueCount;
+  const bagsByMint = new Map<string, CreatorBagSummary>();
+  for (const [mint, entry] of bags) {
+    bagsByMint.set(mint, {
+      acquiredRaw: entry.acquiredRaw,
+      soldTokensRaw: entry.soldTokensRaw,
+      soldSol: Number(entry.soldLamports) / 1e9,
+      soldUsdc: entry.soldUsdc,
+      sellCount: entry.sellCount,
+      movedOutRaw: entry.movedOutRaw,
+      movedOutCount: entry.movedOutCount,
+      exampleSellSig: entry.bestSellSig,
+      scanCapped,
+      scannedTxs,
+    });
+  }
+
   return {
-    claimedSol: Number(claimedLamports) / 1e9,
-    claimCount,
-    lastClaimAt: latestBlockTime > 0 ? new Date(latestBlockTime * 1000).toISOString() : null,
-    scanCapped,
-    scannedTxs: seen.size || txs.length,
+    fees: {
+      claimedSol: Number(claimedLamports) / 1e9,
+      claimedUsdc,
+      claimCount,
+      lastClaimAt: latestClaimBlockTime > 0 ? new Date(latestClaimBlockTime * 1000).toISOString() : null,
+      exampleClaimSig: bestClaimSig,
+      scanCapped,
+      scannedTxs,
+      touchedMints,
+    },
+    bagsByMint,
   };
 }
 
 export class SolanaClient {
   private readonly cache = new Cache<MintState>();
+  private readonly creatorFeeCache = new Cache<CreatorFeeSummary>(300);
+  private readonly creatorBagCache = new Cache<CreatorBagSummary>(500);
+  private readonly creatorScanPending = new Map<string, Promise<CreatorScanBundle | null>>();
 
   constructor(
     private readonly rpcUrl = "https://api.mainnet-beta.solana.com",
@@ -334,129 +650,151 @@ export class SolanaClient {
   }
 
   /**
-   * Scans recent transactions on the Pump and PumpSwap creator vaults to sum claimed SOL.
-   * Uses Helius `getTransactionsForAddress` (up to 100 txs/vault) when configured, and degrades
-   * gracefully to standard Solana `getSignaturesForAddress` + batched `getTransaction` otherwise.
+   * Scans the creator wallet's own transaction history to compute exact creator-wide fee claims
+   * and exact per-mint bag sale proceeds + wallet transfers out.
+   *
+   * Caches creator-wide fees by `creator` and per-coin bag data by `${creator}:${mint}` (3 min TTL),
+   * coalescing concurrent scans for the same creator.
+   * Uses Helius `getTransactionsForAddress` with pagination, page cap, and total time budget when
+   * configured, falling back to standard RPC `getSignaturesForAddress` + batched `getTransaction`.
    */
-  async getVaultClaimHistory(
-    bcVault: string,
-    ammVaultAta: string | null,
-    isFeeShared: boolean,
-  ): Promise<VaultClaimSummary | null> {
-    const vaults = ammVaultAta ? [bcVault, ammVaultAta] : [bcVault];
+  async getCreatorAudit(creator: string, mint: string): Promise<CreatorAuditResult | null> {
+    const bagKey = `${creator}:${mint}`;
+    const cachedFees = this.creatorFeeCache.get(creator);
+    const cachedBag = this.creatorBagCache.get(bagKey);
+    if (cachedFees) {
+      if (cachedBag) return { fees: cachedFees, bag: cachedBag };
+      if (!cachedFees.touchedMints.has(mint)) {
+        const empty = emptyBagSummary(cachedFees.scanCapped, cachedFees.scannedTxs);
+        this.creatorBagCache.set(bagKey, empty, CREATOR_AUDIT_CACHE_TTL_MS);
+        return { fees: cachedFees, bag: empty };
+      }
+    }
 
-    // Fast path: Helius getTransactionsForAddress (single RPC call per vault, up to 100 txs).
-    const heliusUrl = this.heliusRpcUrl;
-    if (heliusUrl) {
-      const results = await Promise.all(vaults.map(addr =>
-        this.rpcCall<{ data?: RpcTransaction[]; transactions?: RpcTransaction[]; paginationToken?: string | null }>(
-          "getTransactionsForAddress",
-          [addr, {
-            transactionDetails: "full",
-            sortOrder: "desc",
-            limit: HELIUS_VAULT_TX_CAP,
-            encoding: "jsonParsed",
-            maxSupportedTransactionVersion: 1,
-          }],
-          6000,
-          heliusUrl,
-        ),
-      ));
-      if (results.some(r => r.ok)) {
-        const allTxs: RpcTransaction[] = [];
-        let scanCapped = false;
-        for (const r of results) {
-          if (!r.ok) continue;
-          const items = r.result?.data ?? r.result?.transactions ?? [];
-          allTxs.push(...items);
-          if (items.length >= HELIUS_VAULT_TX_CAP || Boolean(r.result?.paginationToken)) {
-            scanCapped = true;
+    let pending = this.creatorScanPending.get(creator);
+    if (!pending) {
+      pending = this.scanCreatorHistory(creator).then(bundle => {
+        if (bundle) {
+          this.creatorFeeCache.set(creator, bundle.fees, CREATOR_AUDIT_CACHE_TTL_MS);
+          for (const [m, bag] of bundle.bagsByMint) {
+            this.creatorBagCache.set(`${creator}:${m}`, bag, CREATOR_AUDIT_CACHE_TTL_MS);
           }
         }
-        return summarizeVaultClaims(allTxs, bcVault, ammVaultAta, isFeeShared, scanCapped);
+        return bundle;
+      }).finally(() => {
+        this.creatorScanPending.delete(creator);
+      });
+      this.creatorScanPending.set(creator, pending);
+    }
+
+    const bundle = await pending;
+    if (!bundle) return null;
+    const bag = bundle.bagsByMint.get(mint) ?? emptyBagSummary(bundle.fees.scanCapped, bundle.fees.scannedTxs);
+    this.creatorBagCache.set(bagKey, bag, CREATOR_AUDIT_CACHE_TTL_MS);
+    return { fees: bundle.fees, bag };
+  }
+
+  private async scanCreatorHistory(creator: string): Promise<CreatorScanBundle | null> {
+    const startMs = Date.now();
+    const heliusUrl = this.heliusRpcUrl;
+
+    // Fast path: Helius getTransactionsForAddress with bounded pagination + time budget.
+    if (heliusUrl) {
+      const allTxs: RpcTransaction[] = [];
+      let paginationToken: string | undefined;
+      let pages = 0;
+      let succeededPages = 0;
+      let scanCapped = false;
+
+      while (pages < HELIUS_CREATOR_MAX_PAGES) {
+        const remainingMs = CREATOR_SCAN_TIME_BUDGET_MS - (Date.now() - startMs);
+        if (remainingMs < 300) {
+          scanCapped = true;
+          break;
+        }
+        pages++;
+        const res = await this.rpcCall<{
+          data?: RpcTransaction[];
+          transactions?: RpcTransaction[];
+          paginationToken?: string | null;
+        }>(
+          "getTransactionsForAddress",
+          [creator, {
+            transactionDetails: "full",
+            sortOrder: "desc",
+            limit: HELIUS_CREATOR_PAGE_LIMIT,
+            encoding: "jsonParsed",
+            maxSupportedTransactionVersion: 1,
+            filters: { status: "succeeded", tokenAccounts: "balanceChanged" },
+            ...(paginationToken ? { paginationToken } : {}),
+          }],
+          Math.min(4_000, remainingMs),
+          heliusUrl,
+        );
+
+        if (!res.ok) {
+          if (succeededPages === 0) break; // Fall back to standard RPC if page 1 failed.
+          scanCapped = true;
+          break;
+        }
+
+        succeededPages++;
+        const items = res.result?.data ?? res.result?.transactions ?? [];
+        allTxs.push(...items);
+        const nextToken = res.result?.paginationToken ?? null;
+        if (!nextToken) {
+          scanCapped = false;
+          paginationToken = undefined;
+          break;
+        }
+        paginationToken = nextToken;
+        if (pages >= HELIUS_CREATOR_MAX_PAGES) {
+          scanCapped = true;
+        }
+      }
+
+      if (succeededPages > 0) {
+        return summarizeCreatorHistory(allTxs, creator, scanCapped);
       }
     }
 
     // Standard RPC fallback: getSignaturesForAddress + bounded batched getTransaction.
-    const sigResults = await Promise.all(vaults.map(addr =>
-      this.rpcCall<{ signature: string; err: unknown }[]>(
-        "getSignaturesForAddress",
-        [addr, { limit: PUBLIC_VAULT_SIG_CAP }],
-        4000,
-      ),
-    ));
-    if (sigResults.every(r => !r.ok)) return null;
+    const remainingForSigs = CREATOR_SCAN_TIME_BUDGET_MS - (Date.now() - startMs);
+    if (remainingForSigs < 300) return null;
+    const sigRes = await this.rpcCall<{ signature: string; err: unknown }[]>(
+      "getSignaturesForAddress",
+      [creator, { limit: PUBLIC_CREATOR_SIG_CAP }],
+      Math.min(4_000, remainingForSigs),
+    );
+    if (!sigRes.ok || !Array.isArray(sigRes.result)) return null;
 
-    let scanCapped = false;
-    const sigs: string[] = [];
+    let scanCapped = sigRes.result.length >= PUBLIC_CREATOR_SIG_CAP;
+    const validSigs: string[] = [];
     const seen = new Set<string>();
-    for (const r of sigResults) {
-      if (!r.ok || !Array.isArray(r.result)) continue;
-      if (r.result.length >= PUBLIC_VAULT_SIG_CAP) scanCapped = true;
-      for (const item of r.result) {
-        if (item.err != null || seen.has(item.signature)) continue;
-        seen.add(item.signature);
-        sigs.push(item.signature);
-      }
+    for (const item of sigRes.result) {
+      if (item.err != null || seen.has(item.signature)) continue;
+      seen.add(item.signature);
+      validSigs.push(item.signature);
     }
-    if (sigs.length > PUBLIC_VAULT_TX_FETCH_CAP) scanCapped = true;
-    const toFetch = sigs.slice(0, PUBLIC_VAULT_TX_FETCH_CAP);
+    if (validSigs.length > PUBLIC_CREATOR_TX_FETCH_CAP) scanCapped = true;
+    const toFetch = validSigs.slice(0, PUBLIC_CREATOR_TX_FETCH_CAP);
     if (!toFetch.length) {
-      return { claimedSol: 0, claimCount: 0, lastClaimAt: null, scanCapped, scannedTxs: 0 };
+      return summarizeCreatorHistory([], creator, scanCapped);
     }
 
+    const remainingForBatch = CREATOR_SCAN_TIME_BUDGET_MS - (Date.now() - startMs);
+    if (remainingForBatch < 300) {
+      return summarizeCreatorHistory([], creator, true);
+    }
     const batch = await this.rpcBatch<RpcTransaction>(
       toFetch.map(sig => ({
         method: "getTransaction",
         params: [sig, { encoding: "jsonParsed", maxSupportedTransactionVersion: 1 }],
       })),
-      5500,
+      Math.min(5_000, remainingForBatch),
     );
     const txs = batch.filter((tx): tx is RpcTransaction => tx !== null);
-    return summarizeVaultClaims(txs, bcVault, ammVaultAta, isFeeShared, scanCapped);
-  }
-
-  /**
-   * Finds the creator's launch-tx token buy using Helius `getTransactionsForAddress` (ascending sort).
-   * Gracefully returns null when Helius is not configured or the call fails.
-   */
-  async getCreatorLaunchBuy(mint: string, creator: string): Promise<TokenBalanceInfo | null> {
-    const heliusUrl = this.heliusRpcUrl;
-    if (!heliusUrl) return null;
-    const res = await this.rpcCall<{ data?: RpcTransaction[]; transactions?: RpcTransaction[] }>(
-      "getTransactionsForAddress",
-      [mint, {
-        transactionDetails: "full",
-        sortOrder: "asc",
-        limit: 3,
-        encoding: "jsonParsed",
-        maxSupportedTransactionVersion: 1,
-      }],
-      5000,
-      heliusUrl,
-    );
-    if (!res.ok) return null;
-    const txs = res.result?.data ?? res.result?.transactions ?? [];
-    for (const tx of txs) {
-      if (tx.meta?.err != null) continue;
-      const pre = (tx.meta?.preTokenBalances ?? []).filter(b => b.mint === mint && b.owner === creator);
-      const post = (tx.meta?.postTokenBalances ?? []).filter(b => b.mint === mint && b.owner === creator);
-      let preSum = 0n;
-      let postSum = 0n;
-      let decimals = 6;
-      for (const b of pre) {
-        if (b.uiTokenAmount?.amount) preSum += BigInt(b.uiTokenAmount.amount);
-        if (typeof b.uiTokenAmount?.decimals === "number") decimals = b.uiTokenAmount.decimals;
-      }
-      for (const b of post) {
-        if (b.uiTokenAmount?.amount) postSum += BigInt(b.uiTokenAmount.amount);
-        if (typeof b.uiTokenAmount?.decimals === "number") decimals = b.uiTokenAmount.decimals;
-      }
-      if (postSum > preSum) {
-        const delta = postSum - preSum;
-        return { rawAmount: delta, decimals, uiAmount: Number(delta) / 10 ** decimals };
-      }
-    }
-    return null;
+    if (txs.length < toFetch.length) scanCapped = true;
+    return summarizeCreatorHistory(txs, creator, scanCapped);
   }
 }

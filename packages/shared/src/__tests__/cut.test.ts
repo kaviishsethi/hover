@@ -14,8 +14,16 @@ function base(overrides: Partial<CutVerdictInput> = {}): CutVerdictInput {
     volume24hUsd: 40_000,
     priceDropFromPeakPct: -30,
     estimatedFeesUsd: 1_500,
-    claimedUsd: 1_200,
+    claimedSol: 10,
+    claimedUsdc: 0,
+    claimedUsd: 1_400,
     unclaimedUsd: 300,
+    soldSol: 0,
+    soldUsdc: 0,
+    soldUsd: 0,
+    movedOutPct: 0,
+    scanCapped: false,
+    scannedTxs: 42,
     devCurrentHoldingPct: 2.0,
     devSoldPct: 20,
     currency: "usd",
@@ -25,25 +33,107 @@ function base(overrides: Partial<CutVerdictInput> = {}): CutVerdictInput {
 }
 
 describe("evaluateCutVerdict", () => {
-  it("labels a coin Farmer when price collapsed and dev took significant fees", () => {
+  it("labels a coin Farmer with lower-bound ≥ headline when scan is capped", () => {
     const res = evaluateCutVerdict(base({
-      estimatedFeesUsd: 41_200,
+      claimedSol: 230,
+      claimedUsd: 33_350,
+      soldSol: 54,
+      soldUsd: 7_850,
+      scanCapped: true,
+      scannedTxs: 1000,
       devSoldPct: 100,
       devCurrentHoldingPct: 0,
-      priceDropFromPeakPct: -93,
+      priceDropFromPeakPct: -73,
     }));
     expect(res.verdict).toBe("farmer");
     expect(res.verdictLabel).toBe("Farmer");
     expect(res.tone).toBe("danger");
-    expect(res.summary).toContain("est.");
-    expect(res.summary).toContain("$41.2K");
-    expect(res.summary).toContain("sold 100% of their bag");
-    expect(res.summary).toContain("−93% from peak");
+    expect(res.summary).toBe(
+      "Dev cashed out ≥ $41.2K: $33.35K fees (all their coins) + $7.85K selling this bag · −73% from peak",
+    );
+    expect(res.summary).not.toContain("est.");
   });
 
-  it("labels a coin Farmer even after volume dies if the dev already farmed fees on the collapse", () => {
+  it("omits ≥ on the headline when the creator history scan is complete", () => {
+    const res = evaluateCutVerdict(base({
+      claimedSol: 230,
+      claimedUsd: 33_350,
+      soldSol: 54,
+      soldUsd: 7_850,
+      scanCapped: false,
+      scannedTxs: 240,
+      devSoldPct: 100,
+      devCurrentHoldingPct: 0,
+      priceDropFromPeakPct: -73,
+    }));
+    expect(res.verdict).toBe("farmer");
+    expect(res.summary).toBe(
+      "Dev cashed out $41.2K: $33.35K fees (all their coins) + $7.85K selling this bag · −73% from peak",
+    );
+    expect(res.summary).not.toContain("≥");
+  });
+
+  it("formats mixed SOL and USDC exact cashouts cleanly", () => {
+    const res = evaluateCutVerdict(base({
+      claimedSol: 0.0003,
+      claimedUsdc: 80_160,
+      claimedUsd: 80_160,
+      soldSol: 68.25,
+      soldUsdc: 39_260,
+      soldUsd: 43_040,
+      scanCapped: false,
+      scannedTxs: 550,
+      devSoldPct: 100,
+      devCurrentHoldingPct: 0,
+      priceDropFromPeakPct: -73,
+    }));
+    expect(res.verdict).toBe("farmer");
+    expect(res.summary).toBe(
+      "Dev cashed out $123.2K: $80.16K fees (all their coins) + $43.04K selling this bag · −73% from peak",
+    );
+  });
+
+  it("shows moved-to-other-wallets context when dev transferred bag out instead of selling directly", () => {
+    const res = evaluateCutVerdict(base({
+      isFeeShared: true,
+      claimedSol: 214.3,
+      claimedUsd: 11_900,
+      soldSol: 0,
+      soldUsd: 0,
+      movedOutPct: 6.97,
+      devSoldPct: 100,
+      devCurrentHoldingPct: 0,
+      priceDropFromPeakPct: -78,
+    }));
+    expect(res.verdict).toBe("farmer");
+    expect(res.summary).toBe(
+      "Dev cashed out $11.9K in creator fees (shared) · moved 7% to other wallets · −78% from peak",
+    );
+  });
+
+  it("uses exact cashed-out USD over estimatedFeesUsd when scan data is available", () => {
+    // High CoinGecko fee estimate, but dev actually cashed out $0 and didn't dump bag -> not Farmer.
+    const res = evaluateCutVerdict(base({
+      estimatedFeesUsd: 20_000,
+      claimedSol: 0,
+      claimedUsd: 0,
+      soldSol: 0,
+      soldUsd: 0,
+      devSoldPct: 10,
+      priceDropFromPeakPct: -85,
+      volume24hUsd: 15_000,
+    }));
+    expect(res.verdict).toBe("mixed");
+    expect(res.summary).toContain("Dev cashed out 0 SOL");
+  });
+
+  it("falls back to estimatedFeesUsd for the verdict only when exact scan is unavailable", () => {
     const res = evaluateCutVerdict(base({
       estimatedFeesUsd: 12_000,
+      claimedSol: null,
+      claimedUsd: null,
+      soldSol: null,
+      soldUsd: null,
       volume24hUsd: 120,
       priceDropFromPeakPct: -95,
       devSoldPct: null,
@@ -52,9 +142,10 @@ describe("evaluateCutVerdict", () => {
     expect(res.verdict).toBe("farmer");
   });
 
-  it("labels a coin Farmer when dev dumped >=80% and took fees during a >=50% drawdown", () => {
+  it("labels a coin Farmer when dev dumped >=80% and cashed out fees during a >=50% drawdown", () => {
     const res = evaluateCutVerdict(base({
-      estimatedFeesUsd: CUT_THRESHOLDS.FARMER_FEES_USD,
+      claimedSol: 4,
+      claimedUsd: CUT_THRESHOLDS.FARMER_FEES_USD,
       devSoldPct: CUT_THRESHOLDS.FARMER_SOLD_PCT,
       priceDropFromPeakPct: CUT_THRESHOLDS.FARMER_DUMP_AND_FEE_DROP_PCT,
     }));
@@ -63,33 +154,46 @@ describe("evaluateCutVerdict", () => {
 
   it("labels a coin Builder when active and dev still holds their launch bag", () => {
     const res = evaluateCutVerdict(base({
-      estimatedFeesUsd: 6_800,
+      claimedSol: 73.2,
+      claimedUsd: 4_080,
+      soldSol: 0,
+      soldUsd: 0,
+      movedOutPct: 1.05,
       volume24hUsd: 120_000,
       priceDropFromPeakPct: -22,
-      devSoldPct: 15,
-      devCurrentHoldingPct: 4.1,
+      devSoldPct: 20,
+      devCurrentHoldingPct: 4.2,
     }));
     expect(res.verdict).toBe("builder");
     expect(res.verdictLabel).toBe("Builder");
     expect(res.tone).toBe("good");
-    expect(res.summary).toContain("est.");
-    expect(res.summary).toContain("sold 15% of their bag");
+    expect(res.summary).toContain("Dev cashed out $4.08K in creator fees (all their coins)");
+    expect(res.summary).toContain("holds 4.2%");
+    expect(res.summary).not.toContain("est.");
   });
 
-  it("labels a coin Builder using current holding % when Helius launch buy history is unavailable", () => {
+  it("labels a coin Builder using current holding % when bag history is unavailable", () => {
     const res = evaluateCutVerdict(base({
+      claimedSol: null,
+      claimedUsd: null,
+      soldSol: null,
+      soldUsd: null,
       devSoldPct: null,
       devCurrentHoldingPct: 1.5,
       volume24hUsd: 25_000,
       priceDropFromPeakPct: -40,
     }));
     expect(res.verdict).toBe("builder");
-    expect(res.summary).toContain("dev holds 1.5%");
+    expect(res.summary).toContain("holds 1.5%");
   });
 
   it("labels a coin Ghost when 24h volume is dead, even if the creator claims elsewhere", () => {
     const res = evaluateCutVerdict(base({
       estimatedFeesUsd: 310,
+      claimedSol: 1.8,
+      claimedUsd: 252,
+      soldSol: 0,
+      soldUsd: 0,
       volume24hUsd: 95,
       priceDropFromPeakPct: -97,
       devSoldPct: 40,
@@ -99,10 +203,11 @@ describe("evaluateCutVerdict", () => {
     expect(res.tone).toBe("neutral");
   });
 
-  it("returns Too early for coins under 24h old regardless of fees or drawdown", () => {
+  it("returns Too early for coins under 24h old regardless of cashouts or drawdown", () => {
     const res = evaluateCutVerdict(base({
       ageHours: 6,
-      estimatedFeesUsd: 50_000,
+      claimedSol: 300,
+      claimedUsd: 42_000,
       devSoldPct: 100,
       priceDropFromPeakPct: -95,
     }));
@@ -118,7 +223,10 @@ describe("evaluateCutVerdict", () => {
       volume24hUsd: null,
       priceDropFromPeakPct: null,
       estimatedFeesUsd: null,
+      claimedSol: null,
       claimedUsd: null,
+      soldSol: null,
+      soldUsd: null,
       unclaimedUsd: null,
       devCurrentHoldingPct: null,
       devSoldPct: null,
@@ -131,7 +239,10 @@ describe("evaluateCutVerdict", () => {
     const noDump = evaluateCutVerdict(base({
       isCashbackCoin: true,
       estimatedFeesUsd: 25_000,
+      claimedSol: 200,
       claimedUsd: 25_000,
+      soldSol: 0,
+      soldUsd: 0,
       devSoldPct: 20,
       priceDropFromPeakPct: -85,
       volume24hUsd: 10_000,
@@ -142,17 +253,25 @@ describe("evaluateCutVerdict", () => {
     const dumped = evaluateCutVerdict(base({
       isCashbackCoin: true,
       estimatedFeesUsd: null,
+      claimedSol: 0,
+      claimedUsd: 0,
+      soldSol: 18,
+      soldUsd: 2_520,
       devSoldPct: 100,
       priceDropFromPeakPct: -85,
     }));
     expect(dumped.verdict).toBe("farmer");
+    expect(dumped.summary).toContain("Dev cashed out $2.52K selling this bag");
   });
 
   it("handles pre-creator-fee legacy coins cleanly without fabricating fees", () => {
     const res = evaluateCutVerdict(base({
       creator: null,
       estimatedFeesUsd: null,
+      claimedSol: null,
       claimedUsd: null,
+      soldSol: null,
+      soldUsd: null,
       unclaimedUsd: null,
       devCurrentHoldingPct: null,
       devSoldPct: null,
@@ -163,28 +282,35 @@ describe("evaluateCutVerdict", () => {
     expect(res.summary).toContain("Pre-creator-fee launch");
   });
 
-  it("converts estimated fees using currency and fxRate", () => {
+  it("converts exact cashed-out fiat amounts using currency and fxRate", () => {
     const res = evaluateCutVerdict(base({
-      estimatedFeesUsd: 10_000,
+      claimedSol: 70,
+      claimedUsd: 10_000,
+      soldSol: 0,
+      soldUsd: 0,
       currency: "eur",
       fxRate: 0.9,
       priceDropFromPeakPct: -85,
       devSoldPct: 95,
     }));
     expect(res.verdict).toBe("farmer");
-    expect(res.summary).toContain("€9K est.");
+    expect(res.summary).toContain("Dev cashed out €9K in creator fees");
   });
 });
 
 describe("formatCutReply", () => {
   const mint = "DtcicPCKTKeAh7TDEzTym3hXeoHAoMiBdYJhMYxZpump";
 
-  it("formats a reply receipt using the card summary verbatim and preserving est. wording", () => {
+  it("formats a reply receipt using the exact cashout headline verbatim", () => {
     const verdict = evaluateCutVerdict(base({
-      estimatedFeesUsd: 41_200,
+      claimedSol: 230,
+      claimedUsd: 33_350,
+      soldSol: 54,
+      soldUsd: 7_850,
+      scanCapped: true,
       devSoldPct: 100,
       devCurrentHoldingPct: 0,
-      priceDropFromPeakPct: -93,
+      priceDropFromPeakPct: -73,
     }));
     const reply = formatCutReply({
       symbol: "$cbucks",
@@ -195,14 +321,15 @@ describe("formatCutReply", () => {
     expect(reply).toBe(
       `$CBUCKS, The Cut: ${verdict.summary} → Farmer. Check: https://solscan.io/token/${mint}`,
     );
-    expect(reply).toContain("est.");
+    expect(reply).toContain("Dev cashed out ≥ $41.2K");
+    expect(reply).not.toContain("est.");
   });
 
   it("normalizes symbols without a leading dollar sign and falls back cleanly when symbol is missing", () => {
     const withSymbol = formatCutReply({
       symbol: "pearl",
       mint,
-      summary: "Dev earned ~$6.69K est. in fees · dev holds 4.2% · price −52% from peak",
+      summary: "Dev cashed out 73.2 SOL ($4.08K) in creator fees (all their coins) · holds 4.2% · −59% from peak",
       verdictLabel: "Builder",
     });
     expect(withSymbol.startsWith("$PEARL, The Cut: ")).toBe(true);
@@ -211,11 +338,11 @@ describe("formatCutReply", () => {
     const withoutSymbol = formatCutReply({
       symbol: null,
       mint,
-      summary: "Under 24h old · Dev earned ~$420.00 est. in fees",
+      summary: "Under 24h old · Dev cashed out 0 SOL",
       verdictLabel: "Too early",
     });
     expect(withoutSymbol).toBe(
-      `The Cut: Under 24h old · Dev earned ~$420.00 est. in fees → Too early. Check: https://solscan.io/token/${mint}`,
+      `The Cut: Under 24h old · Dev cashed out 0 SOL → Too early. Check: https://solscan.io/token/${mint}`,
     );
   });
 

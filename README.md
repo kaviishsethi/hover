@@ -63,7 +63,7 @@ cp .env.example .env.local   # set COINGECKO_API_KEY=<your key>
 | `COINGECKO_API_KEY` | — | Your CoinGecko API key (stays on the proxy server). |
 | `COINGECKO_API_TIER` | `pro` | `pro` or `demo` (auto-detected and switched once if mismatched). |
 | `SOLANA_RPC_URL` | `https://api.mainnet-beta.solana.com` | Solana mainnet RPC for mint safety checks and The Cut. |
-| `HELIUS_API_KEY` | *(optional)* | Enables Helius `getTransactionsForAddress` for a 100-tx vault claim scan and dev `sold X%` detection. |
+| `HELIUS_API_KEY` | *(optional)* | Enables paginated Helius `getTransactionsForAddress` on the creator wallet (up to 1,000 txs / 5.5 s budget) for exact creator fee claims, bag sale proceeds, and wallet transfers out. Falls back to standard RPC with tighter caps. |
 | `PORT` | `8787` | Proxy &amp; demo port. |
 
 Query parameters on the demo page (`/` or `packages/extension/sandbox-dist/index.html` opened directly): `?source=live|offline`, `?theme=light|dim|dark`, `?wallet=none|simulated`.
@@ -76,7 +76,7 @@ Query parameters on the demo page (`/` or `packages/extension/sandbox-dist/index
 
 **The Cut** on a pump.fun coin a caller is shilling: what the dev earned, whether they sold, the verdict, and a one-click **Copy reply** receipt.
 
-![Hover The Cut card: dev earned ~$41.2K est. in fees, sold 100% of their bag, price −93% from peak, Farmer](docs/images/the-cut.png)
+![Hover The Cut card on live mainnet data: dev cashed out $123.22K ($80.16K creator fees + $43.06K selling this bag), −73% from peak, Farmer, with the onchain breakdown open](docs/images/the-cut.png)
 
 | Copycat warning (Lights Out) | Established token + Buy $10 (Light) |
 |---|---|
@@ -133,20 +133,24 @@ Fetched asynchronously after the main card renders (so it never blocks or breaks
 | Account / PDA | Program &amp; Seeds | What Hover reads |
 |---|---|---|
 | **BondingCurve PDA** | Pump (`6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P`), seeds `["bonding-curve", mint]` | Confirms the mint is a real pump.fun coin (by program ownership + 8-byte Anchor discriminator, never by the `"pump"` suffix). Decodes `complete` (offset 48), `creator` Pubkey (offsets 49–80), `is_mayhem_mode` (81), and `is_cashback_coin` (82). |
-| **Creator Vault PDA** | Pump, seeds `["creator-vault", creator]` | Exact unclaimed bonding-curve creator fees (lamports minus 0-byte rent-exempt minimum) and recent outbound `collectCreatorFee` payouts. |
-| **PumpSwap Creator Vault Authority &amp; WSOL ATA** | PumpSwap (`pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA`), seeds `["creator_vault", creator]` → WSOL ATA | Exact unclaimed post-graduation AMM creator fees (`getTokenAccountBalance`) and recent outbound `collectCoinCreatorFee` payouts. |
-| **FeeConfig PDAs** | Pump Fees (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`), seeds `["fee_config", program_const]` | Live on-chain market-cap creator fee tiers (30 bps on bonding curve; dynamic 95→5 bps on canonical PumpSwap pools). |
-| **SharingConfig PDA** | Pump Fees, seeds `["sharing-config", mint]` | Detects fee-shared coins (`bonding_curve.creator == sharing_config`), resolves `admin`, and avoids double-counting internal AMM→bonding-curve sweeps. |
+| **Creator Vault PDA** | Pump, seeds `["creator-vault", creator]` | Exact unclaimed bonding-curve creator fees (lamports minus 0-byte rent-exempt minimum). |
+| **PumpSwap Creator Vault Authority &amp; ATAs** | PumpSwap (`pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA`), seeds `["creator_vault", creator]` → WSOL &amp; USDC ATAs | Exact unclaimed post-graduation AMM creator fees (`getTokenAccountBalance`) across both SOL-quoted and USDC-quoted pools. |
+| **FeeConfig PDAs** | Pump Fees (`pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ`), seeds `["fee_config", program_const]` | Live on-chain market-cap creator fee tiers (30 bps on bonding curve; dynamic 95→5 bps on canonical PumpSwap pools) used for the per-coin estimate in the breakdown. |
+| **SharingConfig PDA** | Pump Fees, seeds `["sharing-config", mint]` | Detects fee-shared coins (`bonding_curve.creator == sharing_config`) and resolves `admin` so creator history and bag audits target the deployer wallet. |
+| **Creator Wallet History Scan** | Helius `getTransactionsForAddress(creator)` (up to 10 pages × 100 txs, 5.5 s budget; fallback to `getSignaturesForAddress` + batched `getTransaction`) | Scans the creator wallet's own history (far smaller than a vault's trade-filled log). Identifies exact fee claims via Anchor instruction discriminators from `pump-fun/pump-public-docs` (`collect_creator_fee`, `collect_creator_fee_v2`, `distribute_creator_fees`, `distribute_creator_fees_v2` on Pump; `collect_coin_creator_fee` on PumpSwap) and measures the creator's net SOL + WSOL + USDC/USDT delta. In the same pass, measures exact proceeds from selling **this** mint vs. tokens transferred out to other wallets (excluding pure token transfers and `closeAccount` rent refunds). Cached per creator (fees) and per creator+mint (bag) for 3 minutes. |
 | **Creator Token Accounts** | `getTokenAccountsByOwner(creator, { mint })` | Exact current balance of the mint held by the creator across both SPL Token and Token-2022. |
-| **Launch Buy (optional Helius)** | `getTransactionsForAddress(mint, sortOrder: "asc", limit: 3)` | When `HELIUS_API_KEY` or a Helius RPC URL is configured, reads the creator's launch-tx token buy to compute exact `sold X% of their bag`. Without Helius, gracefully omits `sold %` and still shows exact current holding %. |
 
 ### Exact vs. Estimated Numbers in The Cut
 
-Hover never presents an estimate as an exact figure:
+The headline line of **The Cut** is always built from **exact on-chain facts** — never from estimates:
 
-- **Exact (on-chain, creator-wide):** Pump.fun's creator vaults are keyed by **creator**, not by coin. `Unclaimed in vaults` and `Creator claimed` (summed across outbound claim txs within the bounded vault scan, capped at 100 txs/vault on Helius or 20 sigs/vault on public RPC) are exact on-chain totals across that creator's coins — and explicitly labelled when the scan hits its cap.
-- **Exact (on-chain, per-coin):** `Dev holds X%` (from `getTokenAccountsByOwner`) and, when Helius is configured, `sold X% of their bag` (compared against the launch tx).
-- **Estimated (per-coin, visibly labelled `est.`):** `This coin fees (est.)` multiplies each CoinGecko daily OHLCV candle's volume on the coin's `pump-fun` and canonical `pumpswap` pools by the matching on-chain Pump.fun `FeeConfig` creator-fee tier for that day's market cap. Pre-May-2025 Raydium-migrated coins and cashback coins never have creator fees fabricated.
+- **Exact (on-chain, headline):**
+  - **Fee claims cashed out (creator-wide):** sum of SOL, WSOL, and USDC/USDT the creator wallet actually received in Pump.fun (`collect_creator_fee` / `v2`, `distribute_creator_fees` / `v2`) and PumpSwap (`collect_coin_creator_fee`) transactions. Pump.fun creator vaults are keyed by creator, so fee claims are explicitly labelled *(all their coins)* (or *(shared)* for fee-shared coins).
+  - **Bag sale proceeds (this coin):** SOL/WSOL and USDC/USDT the creator received in transactions where their balance of **this** mint decreased on a DEX or bonding curve.
+  - **Moved to other wallets (this coin):** tokens transferred out to other wallets or lockers without receiving SOL/stablecoin proceeds are counted separately in the breakdown and never inflated into sale proceeds.
+  - **Lower bounds vs. complete scans:** if the creator-history scan reaches the creator's first transaction, totals are shown as exact (`Dev cashed out 284 SOL...`). If it hits the page cap (1,000 txs on Helius, 20 fetched txs on public RPC) or time budget, totals are prefixed with **`≥`** and the breakdown reports `Scanned last N txs (≥)`. Hover never extrapolates.
+- **Exact (on-chain, breakdown):** `Unclaimed in vaults` (bonding-curve PDA lamports minus rent + PumpSwap WSOL and USDC vault ATAs) and current creator token holding %.
+- **Estimated (breakdown only, visibly labelled `est.`):** `Fees this coin generated (est.)` multiplies each CoinGecko daily OHLCV candle's volume on the coin's `pump-fun` and canonical `pumpswap` pools by the matching on-chain Pump.fun `FeeConfig` creator-fee tier for that day's market cap. It provides per-coin context in the breakdown (never the headline), and pre-May-2025 Raydium-migrated coins and cashback coins never have creator fees fabricated.
 
 ### 3. Wallet confirmation, Jupiter Swap v1, and Solana Actions / Blinks
 
@@ -198,7 +202,7 @@ npm run build:sandbox --workspace=@app/extension
 | Package | What the tests cover |
 |---|---|
 | `packages/shared` | Address/cashtag parsers, formatters, token verdict engine, The Cut verdict engine |
-| `packages/proxy` | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, vault claim summation, cache &amp; coalescing |
+| `packages/proxy` | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, creator-history claim &amp; bag-sale parsing, cache &amp; coalescing |
 | `packages/extension` | X timeline detector, theme observer, hover card + The Cut UI, popup, wallet client |
 
 ---

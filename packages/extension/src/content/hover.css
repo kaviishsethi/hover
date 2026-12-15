@@ -521,7 +521,7 @@ button.chip { cursor: copy; }
 .pill[data-tone="neutral"] { color: var(--muted); }
 .pill .dot { width: 6px; height: 6px; }
 
-.links { display: flex; gap: 16px; font-size: 13px; line-height: 18px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; line-height: 18px; }
 .links a, .swap-status a {
   display: inline-flex;
   align-items: center;

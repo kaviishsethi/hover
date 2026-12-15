@@ -276,10 +276,36 @@ function CopycatStrip({ data, onInspect }: { data: TokenCardData; onInspect: (ad
 type CutLoadState = { status: "loading" } | { status: "hidden" } | { status: "ready"; cut: CutData };
 
 function formatSol(sol: number): string {
-  if (sol >= 100) return `${sol.toFixed(1)} SOL`;
-  if (sol >= 1) return `${sol.toFixed(2)} SOL`;
-  if (sol >= 0.01) return `${sol.toFixed(3)} SOL`;
+  if (sol >= 100) return `${Math.round(sol).toLocaleString("en-US")} SOL`;
+  if (sol >= 10) return `${Number(sol.toFixed(1))} SOL`;
+  if (sol >= 0.01) return `${Number(sol.toFixed(2))} SOL`;
   return sol === 0 ? "0 SOL" : "<0.01 SOL";
+}
+
+function formatMovedPct(pct: number | null): string {
+  if (pct === null) return "—";
+  if (pct < 0.05) return "0%";
+  const formatted = pct >= 10 ? `${Math.round(pct)}%` : `${Number(pct.toFixed(1))}%`;
+  return `${formatted} of supply`;
+}
+
+function formatExactTake(
+  sol: number | null,
+  usdc: number | null,
+  usd: number | null,
+  money: (usd: number | null) => string,
+  prefix = "",
+): string {
+  if (sol === null && usdc === null) return "—";
+  const s = sol ?? 0;
+  const u = usdc ?? 0;
+  if (u >= 1 && s >= 0.01) {
+    return `${prefix}${formatSol(s)} + ${money(u)}`;
+  }
+  if (u >= 1) {
+    return `${prefix}${money(u)} USDC`;
+  }
+  return `${prefix}${formatSol(s)}${usd !== null && s > 0 ? ` (${money(usd)})` : ""}`;
 }
 
 function TheCut({ mint, symbol, currency, services }: {
@@ -370,7 +396,35 @@ function TheCut({ mint, symbol, currency, services }: {
           <div className="cut-details" id={cutId}>
             <dl className="cut-rows">
               <div className="cut-row">
-                <dt>This coin fees (est.)</dt>
+                <dt>Fee claims cashed out (all coins)</dt>
+                <dd className="num">
+                  {formatExactTake(
+                    vault.claimedSol,
+                    vault.claimedUsdc,
+                    vault.claimedUsd,
+                    money,
+                    vault.scanCapped ? "≥ " : "",
+                  )}
+                </dd>
+              </div>
+              <div className="cut-row">
+                <dt>Sold this bag for</dt>
+                <dd className="num">
+                  {formatExactTake(
+                    devBag.soldSol,
+                    devBag.soldUsdc,
+                    devBag.soldUsd,
+                    money,
+                    vault.scanCapped ? "≥ " : "",
+                  )}
+                </dd>
+              </div>
+              <div className="cut-row">
+                <dt>Moved to other wallets</dt>
+                <dd className="num">{formatMovedPct(devBag.movedOutPct)}</dd>
+              </div>
+              <div className="cut-row">
+                <dt>Fees this coin generated (est.)</dt>
                 <dd className="num">
                   {cut.isCashbackCoin
                     ? "Cashback to traders"
@@ -380,51 +434,36 @@ function TheCut({ mint, symbol, currency, services }: {
                 </dd>
               </div>
               <div className="cut-row">
-                <dt>Creator claimed{vault.scanCapped ? ` (last ${vault.scannedTxs} vault txs)` : ""}</dt>
-                <dd className="num">
-                  {vault.claimedSol !== null
-                    ? `${formatSol(vault.claimedSol)}${vault.claimedUsd !== null ? ` (${money(vault.claimedUsd)})` : ""}`
-                    : "—"}
-                </dd>
-              </div>
-              <div className="cut-row">
                 <dt>Unclaimed in vaults</dt>
                 <dd className="num">
-                  {vault.unclaimedSol !== null
-                    ? `${formatSol(vault.unclaimedSol)}${vault.unclaimedUsd !== null ? ` (${money(vault.unclaimedUsd)})` : ""}`
-                    : "—"}
+                  {formatExactTake(vault.unclaimedSol, vault.unclaimedUsdc, vault.unclaimedUsd, money)}
                 </dd>
               </div>
               <div className="cut-row">
-                <dt>Dev bag</dt>
+                <dt>Scan coverage</dt>
                 <dd className="num">
-                  {devBag.soldPct !== null
-                    ? `Sold ${Math.round(devBag.soldPct)}% · holds ${devBag.currentHoldingPct !== null ? `${devBag.currentHoldingPct.toFixed(1)}%` : "—"}`
-                    : devBag.currentHoldingPct !== null
-                      ? `Holds ${devBag.currentHoldingPct.toFixed(1)}% of supply`
-                      : "Unknown"}
+                  {vault.scannedTxs > 0
+                    ? vault.scanCapped
+                      ? `Scanned last ${vault.scannedTxs.toLocaleString("en-US")} txs (≥)`
+                      : `Complete (${vault.scannedTxs.toLocaleString("en-US")} txs)`
+                    : vault.claimedSol !== null
+                      ? "Complete (0 txs)"
+                      : "Unavailable"}
                 </dd>
               </div>
-              {coin.lifetimeVolumeUsd !== null && (
-                <div className="cut-row">
-                  <dt>Lifetime volume</dt>
-                  <dd className="num">
-                    {money(coin.lifetimeVolumeUsd)}
-                    {coin.priceDropFromPeakPct !== null && coin.priceDropFromPeakPct <= -1
-                      ? ` · −${Math.round(Math.abs(coin.priceDropFromPeakPct))}% peak`
-                      : ""}
-                  </dd>
-                </div>
-              )}
             </dl>
             <p className="cut-note">
-              Vault claimed/unclaimed are exact onchain totals across this creator&apos;s coins
-              {vault.scanCapped ? ` (capped at ${vault.scannedTxs} vault txs)` : ""}. Per-coin fees are estimated from CoinGecko daily volume.
+              Fee claims, bag sales, and unclaimed vaults are exact onchain totals
+              {vault.scanCapped ? ` (scanned last ${vault.scannedTxs.toLocaleString("en-US")} creator txs — lower bound)` : ""}.
+              {" "}SOL is valued at today's price. Per-coin fees are estimated from CoinGecko daily volume.
             </p>
             <p className="pill" data-tone="neutral"><span className="dot" />Solana RPC + CoinGecko</p>
             <p className="links">
               {links.creatorSolscanUrl && (
                 <a href={links.creatorSolscanUrl} target="_blank" rel="noopener noreferrer">Dev wallet <ExternalIcon /></a>
+              )}
+              {links.exampleClaimSolscanUrl && (
+                <a href={links.exampleClaimSolscanUrl} target="_blank" rel="noopener noreferrer">Claim tx <ExternalIcon /></a>
               )}
               <a href={links.bondingCurveSolscanUrl} target="_blank" rel="noopener noreferrer">Curve <ExternalIcon /></a>
               {links.coingeckoUrl && (

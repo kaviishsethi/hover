@@ -157,20 +157,23 @@ export interface CutData {
   verdict: CutVerdict;
   verdictLabel: CutVerdictLabel;
   tone: FactStatus;
-  /** Single glanceable line; per-coin fee estimates are always marked "est.". */
+  /** Single glanceable exact-cashout headline line (prefixed with "≥" when scan is capped). */
   summary: string;
   /** Short plain-English reasons supporting the verdict. */
   reasons: string[];
-  /** Creator-wide exact on-chain vault totals (shared across all coins by this creator). */
+  /** Creator-wide exact on-chain fee totals (shared across all coins by this creator). */
   vault: {
     bondingCurveVault: string | null;
     ammVaultAta: string | null;
     unclaimedSol: number | null;
+    unclaimedUsdc: number | null;
     unclaimedUsd: number | null;
     claimedSol: number | null;
+    claimedUsdc: number | null;
     claimedUsd: number | null;
     claimCount: number;
     lastClaimAt: string | null;
+    exampleClaimSig: string | null;
     scanCapped: boolean;
     scannedTxs: number;
   };
@@ -185,14 +188,21 @@ export interface CutData {
     priceDropFromPeakPct: number | null;
     ageHours: number | null;
   };
-  /** Creator's token bag for this mint (currentHoldingPct is exact RPC; launch/sold % via Helius when set). */
+  /** Creator's token bag for this mint (exact balances, direct sale proceeds, and wallet transfers out). */
   devBag: {
     currentHoldingPct: number | null;
     launchBuyPct: number | null;
     soldPct: number | null;
+    soldSol: number | null;
+    soldUsdc: number | null;
+    soldUsd: number | null;
+    sellCount: number;
+    movedOutPct: number | null;
+    movedOutCount: number;
   };
   links: {
     creatorSolscanUrl: string | null;
+    exampleClaimSolscanUrl: string | null;
     bondingCurveSolscanUrl: string;
     coingeckoUrl: string | null;
   };

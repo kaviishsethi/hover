@@ -5,15 +5,15 @@ import type { CurrencyCode, CutVerdict, CutVerdictLabel, FactStatus } from "./ty
  * Thresholds for "The Cut" verdict on pump.fun coins.
  *
  * - Under `MIN_AGE_HOURS` (24h) or missing core signals → **Too early** (never guess).
- * - **Farmer**: price dropped at least 70% from peak (`FARMER_DROP_PCT`) while the dev took
- *   meaningful fees (`FARMER_FEES_USD` est. on this coin, or creator-wide claimed if estimate
- *   unavailable) OR dumped ≥80% of their launch bag (`FARMER_SOLD_PCT`). Also triggers when
- *   the dev both dumped ≥80% AND took ≥$500 in fees while price is down ≥50%
- *   (`FARMER_DUMP_AND_FEE_DROP_PCT`).
+ * - **Farmer**: price dropped at least 70% from peak (`FARMER_DROP_PCT`) while the dev cashed
+ *   out meaningful on-chain value (`FARMER_FEES_USD` exact realized fees + bag sales when
+ *   available, falling back to estimated fees only if on-chain scan is unavailable) OR exited
+ *   ≥80% of their launch bag (`FARMER_SOLD_PCT`). Also triggers when the dev both exited ≥80%
+ *   AND cashed out ≥$500 while price is down ≥50% (`FARMER_DUMP_AND_FEE_DROP_PCT`).
  * - **Ghost**: 24h trading volume is below `$1,000` (`GHOST_VOL_24H_USD`). Claim activity is not
- *   used here: the creator vault is per creator, so a claim may come from a different coin.
+ *   used here: creator fee claims are creator-wide across all their coins.
  * - **Builder**: coin is still alive (24h volume ≥ `$5,000`, drop not worse than `-80%`) AND
- *   the dev still holds skin in the game (sold ≤ 50% of launch bag, or currently holds ≥ 0.5%
+ *   the dev still holds skin in the game (exited ≤ 50% of launch bag, or currently holds ≥ 0.5%
  *   of total supply when launch-buy history is unavailable).
  * - Anything else past 24h is **Mixed** rather than overclaiming.
  */
@@ -56,8 +56,16 @@ export interface CutVerdictInput {
   volume24hUsd: number | null;
   priceDropFromPeakPct: number | null;
   estimatedFeesUsd: number | null;
+  claimedSol: number | null;
+  claimedUsdc?: number | null;
   claimedUsd: number | null;
   unclaimedUsd: number | null;
+  soldSol?: number | null;
+  soldUsdc?: number | null;
+  soldUsd?: number | null;
+  movedOutPct?: number | null;
+  scanCapped?: boolean;
+  scannedTxs?: number;
   devCurrentHoldingPct: number | null;
   devSoldPct: number | null;
   currency?: CurrencyCode;
@@ -95,6 +103,54 @@ function formatMoney(usd: number, currency: CurrencyCode, fxRate: number): strin
   return formatCurrency(usd * fxRate, currency, { compact: true });
 }
 
+function formatSolHeadline(sol: number): string {
+  if (sol === 0) return "0 SOL";
+  if (sol >= 100) return `${Math.round(sol).toLocaleString("en-US")} SOL`;
+  if (sol >= 10) return `${Number(sol.toFixed(1))} SOL`;
+  if (sol >= 0.01) return `${Number(sol.toFixed(2))} SOL`;
+  return "<0.01 SOL";
+}
+
+function formatPctCompact(pct: number): string {
+  return pct >= 10 ? `${Math.round(pct)}%` : `${Number(pct.toFixed(1))}%`;
+}
+
+function formatAssetMix(sol: number, usdc: number, currency: CurrencyCode, fxRate: number): string {
+  if (usdc >= 1 && sol >= 0.01) {
+    return `${formatSolHeadline(sol)} & ${formatMoney(usdc, currency, fxRate)}`;
+  }
+  if (usdc >= 1) return formatMoney(usdc, currency, fxRate);
+  return formatSolHeadline(sol);
+}
+
+function exactCashedOutUsd(input: CutVerdictInput): number | null {
+  const feeUsd = input.isCashbackCoin ? null : input.claimedUsd;
+  const bagUsd = input.soldUsd ?? null;
+  if (feeUsd === null && bagUsd === null) return null;
+  return (feeUsd ?? 0) + (bagUsd ?? 0);
+}
+
+function buildBagContext(input: CutVerdictInput): string | null {
+  const movedOutPct = input.movedOutPct ?? null;
+  const holdPct = input.devCurrentHoldingPct;
+  if (movedOutPct !== null && movedOutPct >= 1 && (holdPct === null || movedOutPct >= holdPct)) {
+    return `moved ${formatPctCompact(movedOutPct)} to other wallets`;
+  }
+  if (input.devSoldPct !== null && input.devSoldPct <= 0.5) {
+    return "still holds launch bag";
+  }
+  if (holdPct !== null && holdPct >= 0.1) {
+    return `holds ${formatPctCompact(holdPct)}`;
+  }
+  if ((input.soldSol ?? null) !== null) {
+    return "hasn't sold this bag";
+  }
+  if (holdPct !== null && holdPct < 0.05 && input.creator !== null) {
+    return "dev holds 0%";
+  }
+  return null;
+}
+
 function buildSummary(input: CutVerdictInput, verdict: CutVerdict): string {
   const currency = input.currency ?? "usd";
   const fxRate = input.fxRate ?? 1;
@@ -104,36 +160,53 @@ function buildSummary(input: CutVerdictInput, verdict: CutVerdict): string {
     parts.push("Under 24h old");
   }
 
-  if (input.isCashbackCoin) {
-    parts.push("Fees route to traders");
-  } else if (input.estimatedFeesUsd !== null && input.estimatedFeesUsd >= 1) {
-    const fees = formatMoney(input.estimatedFeesUsd, currency, fxRate);
-    parts.push(input.isFeeShared ? `~${fees} est. creator fees (shared)` : `Dev earned ~${fees} est. in fees`);
-  } else if (input.claimedUsd !== null && input.claimedUsd >= 1) {
-    parts.push(`Creator claimed ${formatMoney(input.claimedUsd, currency, fxRate)} across coins`);
-  } else if (input.creator === null) {
-    parts.push("Pre-creator-fee launch");
-  } else if (input.unclaimedUsd !== null && input.unclaimedUsd >= 1) {
-    parts.push(`${formatMoney(input.unclaimedUsd, currency, fxRate)} unclaimed in vault`);
-  }
+  const bound = input.scanCapped ? "≥ " : "";
+  const hasScan = input.claimedSol !== null || (input.soldSol ?? null) !== null;
+  const feeSol = input.isCashbackCoin ? 0 : (input.claimedSol ?? 0);
+  const feeUsdc = input.isCashbackCoin ? 0 : (input.claimedUsdc ?? 0);
+  const feeUsd = input.isCashbackCoin ? null : input.claimedUsd;
+  const bagSol = input.soldSol ?? 0;
+  const bagUsdc = input.soldUsdc ?? 0;
+  const bagUsd = input.soldUsd ?? null;
 
-  if (input.devSoldPct !== null) {
-    if (input.devSoldPct >= 99.5) parts.push("sold 100% of their bag");
-    else if (input.devSoldPct <= 0.5) parts.push("still holds launch bag");
-    else parts.push(`sold ${Math.round(input.devSoldPct)}% of their bag`);
-  } else if (input.devCurrentHoldingPct !== null && input.creator !== null) {
-    if (input.devCurrentHoldingPct < 0.05) parts.push("dev holds 0%");
-    else {
-      const pct = input.devCurrentHoldingPct >= 10
-        ? input.devCurrentHoldingPct.toFixed(0)
-        : input.devCurrentHoldingPct.toFixed(1);
-      parts.push(`dev holds ${pct}%`);
+  const hasFees = feeSol >= 0.005 || feeUsdc >= 0.5;
+  const hasBagSales = bagSol >= 0.005 || bagUsdc >= 0.5;
+  // One currency per headline: the user's fiat when a SOL price is known, else SOL (+ stablecoins).
+  const amount = (usd: number | null, sol: number, usdc: number) =>
+    usd !== null ? formatMoney(usd, currency, fxRate) : formatAssetMix(sol, usdc, currency, fxRate);
+  const feeAmt = amount(feeUsd, feeSol, feeUsdc);
+  const bagAmt = amount(bagUsd, bagSol, bagUsdc);
+  const feeScope = input.isFeeShared ? "shared" : "all their coins";
+
+  if (hasFees && hasBagSales) {
+    const total = feeUsd !== null && bagUsd !== null
+      ? formatMoney(feeUsd + bagUsd, currency, fxRate)
+      : formatAssetMix(feeSol + bagSol, feeUsdc + bagUsdc, currency, fxRate);
+    parts.push(`Dev cashed out ${bound}${total}: ${feeAmt} fees (${feeScope}) + ${bagAmt} selling this bag`);
+  } else if (hasFees) {
+    parts.push(`Dev cashed out ${bound}${feeAmt} in creator fees (${feeScope})`);
+    const bagNote = buildBagContext(input);
+    if (bagNote) parts.push(bagNote);
+  } else if (hasBagSales) {
+    parts.push(`Dev cashed out ${bound}${bagAmt} selling this bag`);
+    if (input.isCashbackCoin) parts.push("fees route to traders");
+  } else {
+    if (input.creator === null) {
+      parts.push("Pre-creator-fee launch");
+    } else if (input.isCashbackCoin) {
+      parts.push("Fees route to traders");
+    } else if (hasScan) {
+      parts.push(`Dev cashed out ${bound}0 SOL`);
+    } else if (input.unclaimedUsd !== null && input.unclaimedUsd >= 1) {
+      parts.push(`${formatMoney(input.unclaimedUsd, currency, fxRate)} unclaimed in vault`);
     }
+    const bagNote = buildBagContext(input);
+    if (bagNote && bagNote !== "hasn't sold this bag") parts.push(bagNote);
   }
 
   if (input.priceDropFromPeakPct !== null) {
     if (input.priceDropFromPeakPct <= -1) {
-      parts.push(`price −${Math.round(Math.abs(input.priceDropFromPeakPct))}% from peak`);
+      parts.push(`−${Math.round(Math.abs(input.priceDropFromPeakPct))}% from peak`);
     } else {
       parts.push("near peak price");
     }
@@ -171,7 +244,10 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
     return finish("too-early", input, reasons);
   }
 
-  const feeSignalUsd = input.isCashbackCoin ? 0 : (input.estimatedFeesUsd ?? input.claimedUsd ?? 0);
+  const exactUsd = exactCashedOutUsd(input);
+  const feeSignalUsd = exactUsd !== null
+    ? exactUsd
+    : (input.isCashbackCoin ? 0 : (input.estimatedFeesUsd ?? 0));
   const tookMeaningfulFees = feeSignalUsd >= CUT_THRESHOLDS.FARMER_FEES_USD;
   const dumpedBag = input.devSoldPct !== null && input.devSoldPct >= CUT_THRESHOLDS.FARMER_SOLD_PCT;
   const collapsed = input.priceDropFromPeakPct !== null && input.priceDropFromPeakPct <= CUT_THRESHOLDS.FARMER_DROP_PCT;
@@ -181,8 +257,14 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
     (collapsed && (tookMeaningfulFees || dumpedBag)) ||
     (heavyDrop && dumpedBag && tookMeaningfulFees)
   ) {
-    if (tookMeaningfulFees) reasons.push("Significant creator fees accrued on trading volume.");
-    if (dumpedBag) reasons.push(`Creator sold ${Math.round(input.devSoldPct!)}% of their launch bag.`);
+    if (tookMeaningfulFees) {
+      reasons.push(
+        exactUsd !== null
+          ? "Creator cashed out significant on-chain fees or bag proceeds."
+          : "Significant creator fees accrued on trading volume.",
+      );
+    }
+    if (dumpedBag) reasons.push(`Creator exited ${Math.round(input.devSoldPct!)}% of their launch bag.`);
     if (input.priceDropFromPeakPct !== null) {
       reasons.push(`Price is down ${Math.round(Math.abs(input.priceDropFromPeakPct))}% from its daily peak.`);
     }
@@ -193,7 +275,7 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
 
   if (deadVolume) {
     reasons.push("24h trading volume has dried up.");
-    if (dumpedBag) reasons.push(`Creator sold ${Math.round(input.devSoldPct!)}% of their launch bag.`);
+    if (dumpedBag) reasons.push(`Creator exited ${Math.round(input.devSoldPct!)}% of their launch bag.`);
     return finish("ghost", input, reasons);
   }
 

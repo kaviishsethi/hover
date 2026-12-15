@@ -199,13 +199,13 @@ it("anchors the enter transform at the trigger and flips above near the bottom e
   expect(card.style.left).toBe(`${1000 - 328 - 12}px`);
 });
 
-it("renders The Cut with a verdict chip, est. summary, and breakdown for pump.fun coins, and hides it otherwise", async () => {
+it("renders The Cut with a verdict chip, exact cashout summary, and breakdown for pump.fun coins, and hides it otherwise", async () => {
   // Non-pump.fun token (BONK) hides The Cut once resolved.
   const { rerender } = renderCard(ready(bonkEstablished));
   await act(async () => {});
   expect(screen.queryByText(/The Cut/)).toBeNull();
 
-  // Pump.fun Farmer renders chip, summary with est., and expandable breakdown with links.
+  // Pump.fun Farmer renders chip, exact lower-bound summary, and expandable breakdown with links.
   rerender({
     state: ready(farmerToken),
     target: { element: document.createElement("a"), kind: "address", query: FARMER_MINT },
@@ -213,19 +213,27 @@ it("renders The Cut with a verdict chip, est. summary, and breakdown for pump.fu
   await act(async () => {});
   expect(screen.getByText("The Cut · pump.fun")).toBeTruthy();
   expect(screen.getByText("Farmer")).toBeTruthy();
-  expect(screen.getByText(/est\. in fees/)).toBeTruthy();
+  expect(screen.getByText(/Dev cashed out ≥ \$41\.18K/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Breakdown" }));
-  expect(screen.getByText("This coin fees (est.)")).toBeTruthy();
+  expect(screen.getByText("Fee claims cashed out (all coins)")).toBeTruthy();
+  expect(screen.getByText("Sold this bag for")).toBeTruthy();
+  expect(screen.getByText("Moved to other wallets")).toBeTruthy();
+  expect(screen.getByText("Fees this coin generated (est.)")).toBeTruthy();
+  expect(screen.getByText("Unclaimed in vaults")).toBeTruthy();
+  expect(screen.getByText("Scan coverage")).toBeTruthy();
+  expect(screen.getByText("Scanned last 1,000 txs (≥)")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Dev wallet" }).getAttribute("href")).toContain("solscan.io/account/");
+  expect(screen.getByRole("link", { name: "Claim tx" }).getAttribute("href")).toContain("solscan.io/tx/");
   expect(screen.getByRole("link", { name: "Curve" }).getAttribute("href")).toContain("solscan.io/account/");
 
-  // Pump.fun Builder and Ghost verdicts render cleanly.
+  // Pump.fun Builder (complete scan, no ≥) and Ghost verdicts render cleanly.
   rerender({
     state: ready(builderToken),
     target: { element: document.createElement("a"), kind: "address", query: BUILDER_MINT },
   });
   await act(async () => {});
   expect(screen.getByText("Builder")).toBeTruthy();
+  expect(screen.getByText(/Dev cashed out \$5\.97K in creator fees/)).toBeTruthy();
 
   rerender({
     state: ready(ghostToken),
@@ -250,7 +258,8 @@ it("copies a plain-text reply receipt from The Cut with live status feedback", a
   expect(writeText).toHaveBeenCalledWith(
     `$${farmerToken.token!.symbol.toUpperCase()}, The Cut: ${expectedCut.summary} → Farmer. Check: https://solscan.io/token/${FARMER_MINT}`,
   );
-  expect(writeText.mock.calls[0][0]).toContain("est.");
+  expect(writeText.mock.calls[0][0]).toContain("Dev cashed out ≥ $41.18K");
+  expect(writeText.mock.calls[0][0]).not.toContain("est.");
   expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe("Reply copied to clipboard");
 });

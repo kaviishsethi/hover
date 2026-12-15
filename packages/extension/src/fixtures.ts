@@ -209,20 +209,36 @@ function makeCutFixture(
     peakPriceUsd: number;
     currentPriceUsd: number;
     claimedSol: number;
+    claimedUsdc?: number;
     unclaimedSol: number;
+    unclaimedUsdc?: number;
     claimCount: number;
     lastClaimAt: string | null;
+    exampleClaimSig?: string | null;
     scanCapped?: boolean;
     scannedTxs?: number;
     currentHoldingPct: number;
     launchBuyPct: number;
     soldPct: number;
+    soldSol: number;
+    soldUsdc?: number;
+    sellCount: number;
+    movedOutPct: number;
+    movedOutCount: number;
   },
 ): CutData {
-  const solUsd = 140;
-  const claimedUsd = opts.claimedSol * solUsd;
-  const unclaimedUsd = opts.unclaimedSol * solUsd;
+  const solUsd = 145;
+  const claimedUsdc = opts.claimedUsdc ?? 0;
+  const unclaimedUsdc = opts.unclaimedUsdc ?? 0;
+  const soldUsdc = opts.soldUsdc ?? 0;
+  const claimedUsd = opts.claimedSol * solUsd + claimedUsdc;
+  const unclaimedUsd = opts.unclaimedSol * solUsd + unclaimedUsdc;
+  const soldUsd = opts.soldSol * solUsd + soldUsdc;
   const priceDropFromPeakPct = ((opts.currentPriceUsd - opts.peakPriceUsd) / opts.peakPriceUsd) * 100;
+  const scanCapped = opts.scanCapped ?? false;
+  const scannedTxs = opts.scannedTxs ?? 24;
+  const exampleClaimSig = opts.exampleClaimSig ?? null;
+
   const verdict = evaluateCutVerdict({
     creator,
     isCashbackCoin: false,
@@ -232,8 +248,16 @@ function makeCutFixture(
     volume24hUsd: opts.volume24hUsd,
     priceDropFromPeakPct,
     estimatedFeesUsd: opts.estimatedFeesUsd,
+    claimedSol: opts.claimedSol,
+    claimedUsdc,
     claimedUsd,
     unclaimedUsd,
+    soldSol: opts.soldSol,
+    soldUsdc,
+    soldUsd,
+    movedOutPct: opts.movedOutPct,
+    scanCapped,
+    scannedTxs,
     devCurrentHoldingPct: opts.currentHoldingPct,
     devSoldPct: opts.soldPct,
     currency: "usd",
@@ -251,13 +275,16 @@ function makeCutFixture(
       bondingCurveVault: "DtNrXU4NDyDnnDc7rAHhU6tP8bMQeLVUXgi5j59a7HRh",
       ammVaultAta: "ACEBdVZx2p7DotfZ2mFem4SZ8q8KbtvGS7So8zhshGiT",
       unclaimedSol: opts.unclaimedSol,
+      unclaimedUsdc,
       unclaimedUsd,
       claimedSol: opts.claimedSol,
+      claimedUsdc,
       claimedUsd,
       claimCount: opts.claimCount,
       lastClaimAt: opts.lastClaimAt,
-      scanCapped: opts.scanCapped ?? false,
-      scannedTxs: opts.scannedTxs ?? 24,
+      exampleClaimSig,
+      scanCapped,
+      scannedTxs,
     },
     coin: {
       estimatedFeesUsd: opts.estimatedFeesUsd,
@@ -273,9 +300,16 @@ function makeCutFixture(
       currentHoldingPct: opts.currentHoldingPct,
       launchBuyPct: opts.launchBuyPct,
       soldPct: opts.soldPct,
+      soldSol: opts.soldSol,
+      soldUsdc,
+      soldUsd,
+      sellCount: opts.sellCount,
+      movedOutPct: opts.movedOutPct,
+      movedOutCount: opts.movedOutCount,
     },
     links: {
       creatorSolscanUrl: `https://solscan.io/account/${creator}`,
+      exampleClaimSolscanUrl: exampleClaimSig ? `https://solscan.io/tx/${exampleClaimSig}` : null,
       bondingCurveSolscanUrl: `https://solscan.io/account/${mint}`,
       coingeckoUrl: `https://www.geckoterminal.com/solana/tokens/${mint}`,
     },
@@ -295,15 +329,20 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
   volume24hUsd: 84_000,
   peakPriceUsd: 0.00203,
   currentPriceUsd: 0.000142,
-  claimedSol: 312.4,
+  claimedSol: 230,
   unclaimedSol: 4.8,
   claimCount: 19,
   lastClaimAt: "2026-12-14T21:10:00.000Z",
+  exampleClaimSig: "5SampleFarmerClaimTx111111111111111111111111111111111111111111111111111111111111111111",
   scanCapped: true,
-  scannedTxs: 100,
+  scannedTxs: 1000,
   currentHoldingPct: 0,
   launchBuyPct: 6.4,
   soldPct: 100,
+  soldSol: 54,
+  sellCount: 8,
+  movedOutPct: 1.9,
+  movedOutCount: 2,
 });
 
 export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
@@ -319,10 +358,16 @@ export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZm
   unclaimedSol: 7.4,
   claimCount: 4,
   lastClaimAt: "2026-12-12T16:00:00.000Z",
+  exampleClaimSig: "4SampleBuilderClaimTx11111111111111111111111111111111111111111111111111111111111111111",
+  scanCapped: false,
   scannedTxs: 38,
   currentHoldingPct: 4.1,
   launchBuyPct: 4.8,
   soldPct: 15,
+  soldSol: 0,
+  sellCount: 0,
+  movedOutPct: 0.7,
+  movedOutCount: 1,
 });
 
 export const ghostCutFixture = makeCutFixture(GHOST_MINT, "9nEqaUcb16sQ3Tn1psbkWqyhPdLmfHWjKGymREjsAgTE", {
@@ -338,10 +383,16 @@ export const ghostCutFixture = makeCutFixture(GHOST_MINT, "9nEqaUcb16sQ3Tn1psbkW
   unclaimedSol: 0.04,
   claimCount: 1,
   lastClaimAt: "2026-11-26T10:00:00.000Z",
+  exampleClaimSig: "3SampleGhostClaimTx1111111111111111111111111111111111111111111111111111111111111111111",
+  scanCapped: false,
   scannedTxs: 14,
   currentHoldingPct: 1.2,
   launchBuyPct: 2.0,
   soldPct: 40,
+  soldSol: 0.4,
+  sellCount: 1,
+  movedOutPct: 0,
+  movedOutCount: 0,
 });
 
 export const tooEarlyCutFixture = makeCutFixture(NEW_TOKEN, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
@@ -357,10 +408,16 @@ export const tooEarlyCutFixture = makeCutFixture(NEW_TOKEN, "24JJ7NUiiVa7CWhZmrg
   unclaimedSol: 2.9,
   claimCount: 0,
   lastClaimAt: null,
+  exampleClaimSig: null,
+  scanCapped: false,
   scannedTxs: 9,
   currentHoldingPct: 3.8,
   launchBuyPct: 3.8,
   soldPct: 0,
+  soldSol: 0,
+  sellCount: 0,
+  movedOutPct: 0,
+  movedOutCount: 0,
 });
 
 export function cutFixture(mint: string): CutData {
@@ -382,15 +439,25 @@ export function cutFixture(mint: string): CutData {
     reasons: [],
     vault: {
       bondingCurveVault: null, ammVaultAta: null,
-      unclaimedSol: null, unclaimedUsd: null, claimedSol: null, claimedUsd: null,
-      claimCount: 0, lastClaimAt: null, scanCapped: false, scannedTxs: 0,
+      unclaimedSol: null, unclaimedUsdc: null, unclaimedUsd: null,
+      claimedSol: null, claimedUsdc: null, claimedUsd: null,
+      claimCount: 0, lastClaimAt: null, exampleClaimSig: null, scanCapped: false, scannedTxs: 0,
     },
     coin: {
       estimatedFeesUsd: null, effectiveFeeBps: null, lifetimeVolumeUsd: null, volume24hUsd: null,
       peakPriceUsd: null, currentPriceUsd: null, priceDropFromPeakPct: null, ageHours: null,
     },
-    devBag: { currentHoldingPct: null, launchBuyPct: null, soldPct: null },
-    links: { creatorSolscanUrl: null, bondingCurveSolscanUrl: `https://solscan.io/account/${mint}`, coingeckoUrl: null },
+    devBag: {
+      currentHoldingPct: null, launchBuyPct: null, soldPct: null,
+      soldSol: null, soldUsdc: null, soldUsd: null, sellCount: 0,
+      movedOutPct: null, movedOutCount: 0,
+    },
+    links: {
+      creatorSolscanUrl: null,
+      exampleClaimSolscanUrl: null,
+      bondingCurveSolscanUrl: `https://solscan.io/account/${mint}`,
+      coingeckoUrl: null,
+    },
     currency: "usd",
     fxRate: 1,
     fetchedAt: "2026-12-15T00:00:00.000Z",

@@ -12,6 +12,7 @@ export const PUMP_FEES_PROGRAM_ID = new PublicKey("pfeeUxB6jkeY1Hxd7CsFCAjcbHA9r
 export const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 export const WSOL_MINT = new PublicKey("So11111111111111111111111111111111111111112");
+export const USDC_MINT = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 export const SYSTEM_PROGRAM_ID = "11111111111111111111111111111111";
 
 /** Anchor account discriminator for `account:BondingCurve`. */
@@ -76,10 +77,10 @@ export function deriveAmmCreatorVaultAuthorityPda(creator: string | PublicKey): 
   return PublicKey.findProgramAddressSync([Buffer.from("creator_vault"), key.toBuffer()], PUMP_AMM_PROGRAM_ID)[0];
 }
 
-export function deriveAmmCreatorVaultAta(creator: string | PublicKey): PublicKey {
+export function deriveAmmCreatorVaultAta(creator: string | PublicKey, quoteMint: PublicKey = WSOL_MINT): PublicKey {
   const authority = deriveAmmCreatorVaultAuthorityPda(creator);
   return PublicKey.findProgramAddressSync(
-    [authority.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), WSOL_MINT.toBuffer()],
+    [authority.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), quoteMint.toBuffer()],
     ASSOCIATED_TOKEN_PROGRAM_ID,
   )[0];
 }
@@ -247,9 +248,10 @@ export class CutService {
         reasons: [],
         vault: {
           bondingCurveVault: null, ammVaultAta: null,
-          unclaimedSol: null, unclaimedUsd: null,
-          claimedSol: null, claimedUsd: null,
-          claimCount: 0, lastClaimAt: null, scanCapped: false, scannedTxs: 0,
+          unclaimedSol: null, unclaimedUsdc: null, unclaimedUsd: null,
+          claimedSol: null, claimedUsdc: null, claimedUsd: null,
+          claimCount: 0, lastClaimAt: null, exampleClaimSig: null,
+          scanCapped: false, scannedTxs: 0,
         },
         coin: {
           estimatedFeesUsd: null, effectiveFeeBps: null,
@@ -257,9 +259,14 @@ export class CutService {
           peakPriceUsd: null, currentPriceUsd: null,
           priceDropFromPeakPct: null, ageHours: null,
         },
-        devBag: { currentHoldingPct: null, launchBuyPct: null, soldPct: null },
+        devBag: {
+          currentHoldingPct: null, launchBuyPct: null, soldPct: null,
+          soldSol: null, soldUsdc: null, soldUsd: null, sellCount: 0,
+          movedOutPct: null, movedOutCount: 0,
+        },
         links: {
           creatorSolscanUrl: null,
+          exampleClaimSolscanUrl: null,
           bondingCurveSolscanUrl: `https://solscan.io/account/${encodeURIComponent(bcPda)}`,
           coingeckoUrl: null,
         },
@@ -275,6 +282,8 @@ export class CutService {
     const vaultOwner = parsed.creator;
     const bcVault = vaultOwner ? deriveCreatorVaultPda(vaultOwner).toBase58() : null;
     const ammVaultAta = vaultOwner ? deriveAmmCreatorVaultAta(vaultOwner).toBase58() : null;
+    const ammVaultUsdcAta = vaultOwner ? deriveAmmCreatorVaultAta(vaultOwner, USDC_MINT).toBase58() : null;
+    const directCreatorWallet = !isFeeShared ? parsed.creator : null;
 
     const [
       tokenRes,
@@ -286,8 +295,10 @@ export class CutService {
       ammFeeConfig,
       bcVaultAccount,
       ammVaultBalance,
+      ammVaultUsdcBalance,
       sharingAccount,
-      claimHistory,
+      directDevBalance,
+      directCreatorAudit,
     ] = await Promise.all([
       this.cg.getSolanaToken(mint).catch(() => null),
       this.cg.getPools(mint).catch(() => null),
@@ -298,11 +309,13 @@ export class CutService {
       this.getFeeConfig("pumpswap"),
       bcVault ? this.solana.getRawAccountInfo(bcVault) : Promise.resolve(null),
       ammVaultAta ? this.solana.getTokenAccountBalance(ammVaultAta) : Promise.resolve(null),
+      ammVaultUsdcAta ? this.solana.getTokenAccountBalance(ammVaultUsdcAta) : Promise.resolve(null),
       isFeeShared ? this.solana.getRawAccountInfo(sharingPda) : Promise.resolve(null),
-      bcVault ? this.solana.getVaultClaimHistory(bcVault, ammVaultAta, isFeeShared) : Promise.resolve(null),
+      directCreatorWallet ? this.solana.getOwnerMintBalance(directCreatorWallet, mint) : Promise.resolve(null),
+      directCreatorWallet ? this.solana.getCreatorAudit(directCreatorWallet, mint) : Promise.resolve(null),
     ]);
 
-    // When fee-shared, BondingCurve.creator points to SharingConfig; resolve the original admin wallet for bag checks.
+    // When fee-shared, BondingCurve.creator points to SharingConfig; resolve the original admin wallet for bag/history checks.
     const creatorWallet = isFeeShared
       ? (sharingAccount ? parseSharingConfigAdmin(sharingAccount.data) : null)
       : parsed.creator;
@@ -320,15 +333,18 @@ export class CutService {
       pumpswapOhlcv,
       pumpFunOhlcv,
       fallbackOhlcv,
-      devBalance,
-      devLaunchBuy,
+      sharedDevBalance,
+      sharedCreatorAudit,
     ] = await Promise.all([
       pumpswapAddr ? this.cg.getPoolOhlcvDay(pumpswapAddr).catch(() => null) : Promise.resolve(null),
       pumpFunAddr ? this.cg.getPoolOhlcvDay(pumpFunAddr).catch(() => null) : Promise.resolve(null),
       fallbackAddr ? this.cg.getPoolOhlcvDay(fallbackAddr).catch(() => null) : Promise.resolve(null),
-      creatorWallet ? this.solana.getOwnerMintBalance(creatorWallet, mint) : Promise.resolve(null),
-      creatorWallet ? this.solana.getCreatorLaunchBuy(mint, creatorWallet) : Promise.resolve(null),
+      isFeeShared && creatorWallet ? this.solana.getOwnerMintBalance(creatorWallet, mint) : Promise.resolve(null),
+      isFeeShared && creatorWallet ? this.solana.getCreatorAudit(creatorWallet, mint) : Promise.resolve(null),
     ]);
+
+    const devBalance = isFeeShared ? sharedDevBalance : directDevBalance;
+    const creatorAudit = isFeeShared ? sharedCreatorAudit : directCreatorAudit;
 
     const decimals = mintState.ok
       ? mintState.decimals
@@ -336,18 +352,34 @@ export class CutService {
     const totalSupplyRaw = mintState.ok ? BigInt(mintState.supply) : parsed.tokenTotalSupply;
     const totalSupplyUi = Number(totalSupplyRaw) / 10 ** decimals;
 
-    // Exact on-chain creator-wide vault balances (native lamports minus rent-exempt min + WSOL ATA).
+    // Exact on-chain creator-wide vault balances (native lamports minus rent-exempt min + WSOL/USDC ATAs).
     let unclaimedSol: number | null = null;
+    let unclaimedUsdc: number | null = null;
     if (bcVault) {
       const bcClaimableLamports = bcVaultAccount
         ? Math.max(0, bcVaultAccount.lamports - ZERO_DATA_RENT_EXEMPT_LAMPORTS)
         : 0;
       const ammWsol = ammVaultBalance?.uiAmount ?? 0;
       unclaimedSol = bcClaimableLamports / 1e9 + ammWsol;
+      unclaimedUsdc = ammVaultUsdcBalance?.uiAmount ?? 0;
     }
-    const unclaimedUsd = unclaimedSol !== null && solUsd !== null ? unclaimedSol * solUsd : null;
-    const claimedSol = claimHistory ? claimHistory.claimedSol : null;
-    const claimedUsd = claimedSol !== null && solUsd !== null ? claimedSol * solUsd : null;
+    const unclaimedUsd = unclaimedSol !== null && unclaimedUsdc !== null
+      ? (solUsd !== null ? unclaimedSol * solUsd + unclaimedUsdc : (unclaimedSol === 0 ? unclaimedUsdc : null))
+      : null;
+
+    const fees = creatorAudit?.fees ?? null;
+    const bag = creatorAudit?.bag ?? null;
+    const claimedSol = fees ? fees.claimedSol : null;
+    const claimedUsdc = fees ? fees.claimedUsdc : null;
+    const claimedUsd = claimedSol !== null && claimedUsdc !== null
+      ? (solUsd !== null ? claimedSol * solUsd + claimedUsdc : (claimedSol === 0 ? claimedUsdc : null))
+      : null;
+
+    const soldSol = bag ? bag.soldSol : null;
+    const soldUsdc = bag ? bag.soldUsdc : null;
+    const soldUsd = soldSol !== null && soldUsdc !== null
+      ? (solUsd !== null ? soldSol * solUsd + soldUsdc : (soldSol === 0 ? soldUsdc : null))
+      : null;
 
     // Per-coin estimated fees from CoinGecko daily OHLCV × Pump.fun FeeConfig tiers.
     const ammCandles = pumpswapOhlcv?.data?.attributes?.ohlcv_list ?? [];
@@ -401,17 +433,34 @@ export class CutService {
     const oldestKnownMs = oldestPoolMs ?? (oldestCandleSec !== null ? oldestCandleSec * 1000 : null);
     const ageHours = oldestKnownMs !== null ? Math.max(0, (Date.now() - oldestKnownMs) / 3_600_000) : null;
 
-    const currentHoldingPct = devBalance !== null && totalSupplyRaw > 0n
-      ? (Number(devBalance.rawAmount) / Number(totalSupplyRaw)) * 100
+    const currentRaw = devBalance?.rawAmount ?? null;
+    const currentHoldingPct = currentRaw !== null && totalSupplyRaw > 0n
+      ? (Number(currentRaw) / Number(totalSupplyRaw)) * 100
       : null;
-    const launchBuyPct = devLaunchBuy !== null && totalSupplyRaw > 0n
-      ? (Number(devLaunchBuy.rawAmount) / Number(totalSupplyRaw)) * 100
+
+    const acquiredRaw = bag?.acquiredRaw ?? 0n;
+    const soldTokensRaw = bag?.soldTokensRaw ?? 0n;
+    const movedOutRaw = bag?.movedOutRaw ?? 0n;
+    const exitedRaw = soldTokensRaw + movedOutRaw;
+    const minTotalBagRaw = currentRaw !== null ? currentRaw + exitedRaw : exitedRaw;
+    const totalBagRaw = acquiredRaw > minTotalBagRaw ? acquiredRaw : minTotalBagRaw;
+
+    const launchBuyPct = bag !== null && totalBagRaw > 0n && totalSupplyRaw > 0n
+      ? (Number(totalBagRaw) / Number(totalSupplyRaw)) * 100
       : null;
     let soldPct: number | null = null;
-    if (devLaunchBuy !== null && devLaunchBuy.rawAmount > 0n && devBalance !== null) {
-      const diff = Number(devLaunchBuy.rawAmount - devBalance.rawAmount);
-      soldPct = Math.max(0, Math.min(100, (diff / Number(devLaunchBuy.rawAmount)) * 100));
+    if (bag !== null && totalBagRaw > 0n && currentRaw !== null) {
+      const diff = totalBagRaw > currentRaw ? totalBagRaw - currentRaw : 0n;
+      soldPct = Math.max(0, Math.min(100, (Number(diff) / Number(totalBagRaw)) * 100));
+    } else if (bag !== null && totalBagRaw > 0n && exitedRaw > 0n) {
+      soldPct = Math.max(0, Math.min(100, (Number(exitedRaw) / Number(totalBagRaw)) * 100));
     }
+    const movedOutPct = bag !== null && totalSupplyRaw > 0n
+      ? (Number(movedOutRaw) / Number(totalSupplyRaw)) * 100
+      : null;
+
+    const scanCapped = fees?.scanCapped ?? false;
+    const scannedTxs = fees?.scannedTxs ?? 0;
 
     const verdict = evaluateCutVerdict({
       creator: parsed.creator,
@@ -422,8 +471,16 @@ export class CutService {
       volume24hUsd,
       priceDropFromPeakPct,
       estimatedFeesUsd,
+      claimedSol,
+      claimedUsdc,
       claimedUsd,
       unclaimedUsd,
+      soldSol,
+      soldUsdc,
+      soldUsd,
+      movedOutPct,
+      scanCapped,
+      scannedTxs,
       devCurrentHoldingPct: currentHoldingPct,
       devSoldPct: soldPct,
       currency,
@@ -434,6 +491,7 @@ export class CutService {
     const coingeckoUrl = cgCoinId
       ? `https://www.coingecko.com/en/coins/${encodeURIComponent(cgCoinId)}`
       : `https://www.geckoterminal.com/solana/tokens/${encodeURIComponent(mint)}`;
+    const exampleClaimSig = fees?.exampleClaimSig ?? null;
 
     return {
       isPumpFun: true,
@@ -447,13 +505,16 @@ export class CutService {
         bondingCurveVault: bcVault,
         ammVaultAta,
         unclaimedSol,
+        unclaimedUsdc,
         unclaimedUsd,
         claimedSol,
+        claimedUsdc,
         claimedUsd,
-        claimCount: claimHistory?.claimCount ?? 0,
-        lastClaimAt: claimHistory?.lastClaimAt ?? null,
-        scanCapped: claimHistory?.scanCapped ?? false,
-        scannedTxs: claimHistory?.scannedTxs ?? 0,
+        claimCount: fees?.claimCount ?? 0,
+        lastClaimAt: fees?.lastClaimAt ?? null,
+        exampleClaimSig,
+        scanCapped,
+        scannedTxs,
       },
       coin: {
         estimatedFeesUsd,
@@ -469,9 +530,16 @@ export class CutService {
         currentHoldingPct,
         launchBuyPct,
         soldPct,
+        soldSol,
+        soldUsdc,
+        soldUsd,
+        sellCount: bag?.sellCount ?? 0,
+        movedOutPct,
+        movedOutCount: bag?.movedOutCount ?? 0,
       },
       links: {
         creatorSolscanUrl: creatorWallet ? `https://solscan.io/account/${encodeURIComponent(creatorWallet)}` : null,
+        exampleClaimSolscanUrl: exampleClaimSig ? `https://solscan.io/tx/${encodeURIComponent(exampleClaimSig)}` : null,
         bondingCurveSolscanUrl: `https://solscan.io/account/${encodeURIComponent(bcPda)}`,
         coingeckoUrl,
       },

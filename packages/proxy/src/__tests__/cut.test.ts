@@ -10,16 +10,30 @@ import {
   deriveFeeConfigPda,
   parseBondingCurveAccount,
   parseFeeConfigAccount,
+  PUMP_AMM_PROGRAM_ID,
   PUMP_PROGRAM_ID,
   SYSTEM_PROGRAM_ID,
+  USDC_MINT,
 } from "../services/pumpfun.js";
-import { summarizeVaultClaims } from "../services/solana.js";
+import {
+  decodeBase58,
+  matchPumpClaimInstruction,
+  SOL,
+  summarizeCreatorHistory,
+  USDC,
+} from "../services/solana.js";
 import type { RpcTransaction } from "../services/solana.js";
 
 const PNUT_MINT = "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump";
 const LIVE_MINT = "8RinAUyF2GWjXWKn825STramYj5PN1ZJArJRLtkypump";
 const LIVE_CREATOR = "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58";
+const OTHER_WALLET = "9nEqaUcb16sQ3Tn1psbkWqyhPdLmfHWjKGymREjsAgTE";
 const NON_PUMP_MINT = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6f1pPB263HdhKq1p";
+
+// Exact base58-encoded 8-byte Anchor discriminators verified against pump-fun/pump-public-docs IDLs.
+const DISC_COLLECT_CREATOR_FEE = "4MsYv8onxfd";
+const DISC_COLLECT_COIN_CREATOR_FEE = "ToNg27JNfmT";
+const DISC_DISTRIBUTE_CREATOR_FEES = "Ug3SNLp8V8c";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -112,69 +126,179 @@ describe("pump.fun PDAs and account decoding", () => {
     expect(creatorFeeBpsForMarketCap(config, 60_000_000_000_000n, 30)).toBe(30);
   });
 
-  it("sums vault claims without double-counting duplicate signatures or fee-shared AMM sweeps", () => {
-    const bcVault = "DtNrXU4NDyDnnDc7rAHhU6tP8bMQeLVUXgi5j59a7HRh";
-    const ammVault = "ACEBdVZx2p7DotfZ2mFem4SZ8q8KbtvGS7So8zhshGiT";
+  it("decodes base58 discriminators and matches Pump/PumpSwap claim instructions for the creator only", () => {
+    expect(Array.from(decodeBase58(DISC_COLLECT_CREATOR_FEE)!)).toEqual([20, 22, 86, 123, 198, 28, 219, 132]);
+    expect(Array.from(decodeBase58(DISC_COLLECT_COIN_CREATOR_FEE)!)).toEqual([160, 57, 89, 42, 181, 139, 43, 66]);
+
+    expect(matchPumpClaimInstruction({
+      programId: PUMP_PROGRAM_ID.toBase58(),
+      accounts: [LIVE_CREATOR, "Vault111"],
+      data: DISC_COLLECT_CREATOR_FEE,
+    }, LIVE_CREATOR)).toBe("collect_creator_fee");
+
+    // Claim targeting a different creator must not match LIVE_CREATOR.
+    expect(matchPumpClaimInstruction({
+      programId: PUMP_PROGRAM_ID.toBase58(),
+      accounts: [OTHER_WALLET, "Vault111"],
+      data: DISC_COLLECT_CREATOR_FEE,
+    }, LIVE_CREATOR)).toBeNull();
+
+    expect(matchPumpClaimInstruction({
+      programId: PUMP_AMM_PROGRAM_ID.toBase58(),
+      accounts: [SOL, "TokenProg", LIVE_CREATOR],
+      data: DISC_COLLECT_COIN_CREATOR_FEE,
+    }, LIVE_CREATOR)).toBe("collect_coin_creator_fee");
+
+    expect(matchPumpClaimInstruction({
+      programId: PUMP_PROGRAM_ID.toBase58(),
+      accounts: [LIVE_MINT, "BC", "Share", "Vault"],
+      data: DISC_DISTRIBUTE_CREATOR_FEES,
+    }, LIVE_CREATOR)).toBe("distribute_creator_fees");
+  });
+
+  it("summarizes creator fee claims, direct bag sales, and transfers out without double-counting or rent false positives", () => {
     const txs: RpcTransaction[] = [
-      // Normal claim from both vaults in one tx (1.5 SOL + 2.5 WSOL = 4.0 SOL)
+      // 1. Combined Pump + PumpSwap claim: +1.5 SOL native and +2.5 WSOL = 4.0 SOL
       {
         blockTime: 1797200000,
-        transaction: { signatures: ["sig1"], message: { accountKeys: [{ pubkey: bcVault }, { pubkey: ammVault }] } },
+        transaction: {
+          signatures: ["claimSig1"],
+          message: {
+            accountKeys: [{ pubkey: LIVE_CREATOR }],
+            instructions: [
+              { programId: PUMP_PROGRAM_ID.toBase58(), accounts: [LIVE_CREATOR, "Vault1"], data: DISC_COLLECT_CREATOR_FEE },
+              { programId: PUMP_AMM_PROGRAM_ID.toBase58(), accounts: [SOL, "Tok", LIVE_CREATOR], data: DISC_COLLECT_COIN_CREATOR_FEE },
+            ],
+          },
+        },
         meta: {
           err: null,
-          preBalances: [2_000_000_000, 2_039_280],
-          postBalances: [500_000_000, 2_039_280],
-          preTokenBalances: [{ accountIndex: 1, mint: "So11111111111111111111111111111111111111112", uiTokenAmount: { amount: "3500000000" } }],
-          postTokenBalances: [{ accountIndex: 1, mint: "So11111111111111111111111111111111111111112", uiTokenAmount: { amount: "1000000000" } }],
+          preBalances: [1_000_000_000],
+          postBalances: [2_500_000_000],
+          preTokenBalances: [{ accountIndex: 1, mint: SOL, owner: LIVE_CREATOR, uiTokenAmount: { amount: "0", decimals: 9 } }],
+          postTokenBalances: [{ accountIndex: 1, mint: SOL, owner: LIVE_CREATOR, uiTokenAmount: { amount: "2500000000", decimals: 9 } }],
         },
       },
-      // Duplicate of sig1 (must be ignored)
+      // 2. Duplicate of claimSig1 (must be ignored)
       {
         blockTime: 1797200000,
-        transaction: { signatures: ["sig1"], message: { accountKeys: [bcVault] } },
-        meta: { err: null, preBalances: [2_000_000_000], postBalances: [500_000_000] },
+        transaction: {
+          signatures: ["claimSig1"],
+          message: {
+            accountKeys: [LIVE_CREATOR],
+            instructions: [{ programId: PUMP_PROGRAM_ID.toBase58(), accounts: [LIVE_CREATOR], data: DISC_COLLECT_CREATOR_FEE }],
+          },
+        },
+        meta: { err: null, preBalances: [1_000_000_000], postBalances: [2_500_000_000] },
       },
-      // Normal trade inflow (vault balance increases -> not a claim)
+      // 3. PumpSwap USDC claim: +500 USDC (tiny negative SOL tx fee)
       {
-        blockTime: 1797200100,
-        transaction: { signatures: ["sig2"], message: { accountKeys: [bcVault] } },
-        meta: { err: null, preBalances: [500_000_000], postBalances: [600_000_000] },
+        blockTime: 1797200050,
+        transaction: {
+          signatures: ["claimUsdcSig"],
+          message: {
+            accountKeys: [LIVE_CREATOR],
+            instructions: [
+              { programId: PUMP_AMM_PROGRAM_ID.toBase58(), accounts: [USDC, "Tok", LIVE_CREATOR], data: DISC_COLLECT_COIN_CREATOR_FEE },
+            ],
+          },
+        },
+        meta: {
+          err: null,
+          preBalances: [2_500_000_000],
+          postBalances: [2_499_990_000],
+          preTokenBalances: [{ accountIndex: 2, mint: USDC, owner: LIVE_CREATOR, uiTokenAmount: { amount: "0", decimals: 6 } }],
+          postTokenBalances: [{ accountIndex: 2, mint: USDC, owner: LIVE_CREATOR, uiTokenAmount: { amount: "500000000", decimals: 6 } }],
+        },
       },
-      // Failed claim (must be ignored)
+      // 4. Launch buy of 50M tokens (5% of 1B supply)
+      {
+        blockTime: 1797100000,
+        transaction: {
+          signatures: ["buySig"],
+          message: { accountKeys: [LIVE_CREATOR], instructions: [{ programId: PUMP_PROGRAM_ID.toBase58(), data: "buy" }] },
+        },
+        meta: {
+          err: null,
+          preBalances: [10_000_000_000],
+          postBalances: [8_000_000_000],
+          preTokenBalances: [],
+          postTokenBalances: [{ accountIndex: 3, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "50000000000000", decimals: 6 } }],
+        },
+      },
+      // 5. Direct bag sale on PumpSwap: -30M tokens for +6.5 SOL
+      {
+        blockTime: 1797150000,
+        transaction: {
+          signatures: ["sellSig1"],
+          message: { accountKeys: [LIVE_CREATOR], instructions: [{ programId: PUMP_AMM_PROGRAM_ID.toBase58(), data: "sell" }] },
+        },
+        meta: {
+          err: null,
+          preBalances: [8_000_000_000],
+          postBalances: [14_500_000_000],
+          preTokenBalances: [{ accountIndex: 3, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "50000000000000", decimals: 6 } }],
+          postTokenBalances: [{ accountIndex: 3, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "20000000000000", decimals: 6 } }],
+        },
+      },
+      // 6. Transfer out remaining 20M tokens to fresh wallet + closeAccount rent reclaim (+0.0018 SOL): must NOT count as sale proceeds!
+      {
+        blockTime: 1797160000,
+        transaction: {
+          signatures: ["xferSig1"],
+          message: {
+            accountKeys: [LIVE_CREATOR],
+            instructions: [
+              { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", parsed: { type: "transferChecked", info: {} } },
+              { programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", parsed: { type: "closeAccount", info: { destination: LIVE_CREATOR } } },
+            ],
+          },
+        },
+        meta: {
+          err: null,
+          preBalances: [14_500_000_000],
+          postBalances: [14_501_800_000],
+          preTokenBalances: [{ accountIndex: 3, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "20000000000000", decimals: 6 } }],
+          postTokenBalances: [],
+        },
+      },
+      // 7. Failed claim (must be ignored)
       {
         blockTime: 1797200200,
-        transaction: { signatures: ["sig3"], message: { accountKeys: [bcVault] } },
-        meta: { err: { InstructionError: [0, "Custom"] }, preBalances: [600_000_000], postBalances: [100_000_000] },
+        transaction: {
+          signatures: ["failSig"],
+          message: {
+            accountKeys: [LIVE_CREATOR],
+            instructions: [{ programId: PUMP_PROGRAM_ID.toBase58(), accounts: [LIVE_CREATOR], data: DISC_COLLECT_CREATOR_FEE }],
+          },
+        },
+        meta: { err: { InstructionError: [0, "Custom"] }, preBalances: [1_000_000_000], postBalances: [9_000_000_000] },
       },
     ];
-    const summary = summarizeVaultClaims(txs, bcVault, ammVault, false, false);
-    expect(summary.claimedSol).toBeCloseTo(4.0, 6);
-    expect(summary.claimCount).toBe(1);
-    expect(summary.scannedTxs).toBe(3);
 
-    // Fee-shared sweep: AMM drops 2 SOL while bcVault rises 2 SOL -> NOT counted as external payout.
-    const sweepTx: RpcTransaction = {
-      blockTime: 1797200300,
-      transaction: { signatures: ["sweep"], message: { accountKeys: [bcVault, ammVault] } },
-      meta: {
-        err: null,
-        preBalances: [500_000_000, 2_039_280],
-        postBalances: [2_500_000_000, 2_039_280],
-        preTokenBalances: [{ accountIndex: 1, mint: "So11111111111111111111111111111111111111112", uiTokenAmount: { amount: "2000000000" } }],
-        postTokenBalances: [{ accountIndex: 1, mint: "So11111111111111111111111111111111111111112", uiTokenAmount: { amount: "0" } }],
-      },
-    };
-    const sharedSummary = summarizeVaultClaims([sweepTx], bcVault, ammVault, true, false);
-    expect(sharedSummary.claimedSol).toBe(0);
-    expect(sharedSummary.claimCount).toBe(0);
+    const summary = summarizeCreatorHistory(txs, LIVE_CREATOR, false);
+    expect(summary.fees.claimedSol).toBeCloseTo(4.0, 6);
+    expect(summary.fees.claimedUsdc).toBeCloseTo(500, 6);
+    expect(summary.fees.claimCount).toBe(2);
+    expect(summary.fees.exampleClaimSig).toBe("claimUsdcSig"); // $500 > 4 SOL * 100
+    expect(summary.fees.scannedTxs).toBe(6);
+
+    const bag = summary.bagsByMint.get(LIVE_MINT)!;
+    expect(bag.acquiredRaw).toBe(50_000_000_000_000n);
+    expect(bag.soldTokensRaw).toBe(30_000_000_000_000n);
+    expect(bag.soldSol).toBeCloseTo(6.5, 6);
+    expect(bag.sellCount).toBe(1);
+    expect(bag.movedOutRaw).toBe(20_000_000_000_000n);
+    expect(bag.movedOutCount).toBe(1);
   });
 });
 
 describe("/api/cut route", () => {
-  function mockUpstreams(opts: { pumpFun: boolean; helius: boolean }) {
+  function mockUpstreams(opts: { pumpFun: boolean; helius: boolean; capped?: boolean }) {
     const bcPda = deriveBondingCurvePda(LIVE_MINT).toBase58();
     const bcVault = deriveCreatorVaultPda(LIVE_CREATOR).toBase58();
     const ammVaultAta = deriveAmmCreatorVaultAta(LIVE_CREATOR).toBase58();
+    const ammVaultUsdcAta = deriveAmmCreatorVaultAta(LIVE_CREATOR, USDC_MINT).toBase58();
     const pumpFeePda = deriveFeeConfigPda("pump").toBase58();
     const ammFeePda = deriveFeeConfigPda("pumpswap").toBase58();
     const bcB64 = buildBondingCurveBuffer({ complete: true, creator: LIVE_CREATOR }).toString("base64");
@@ -183,30 +307,78 @@ describe("/api/cut route", () => {
 
     const claimTx: RpcTransaction = {
       blockTime: 1797200000,
-      transaction: { signatures: ["claimSig1"], message: { accountKeys: [{ pubkey: bcVault }] } },
-      meta: { err: null, preBalances: [5_000_000_000], postBalances: [1_000_000_000] },
+      transaction: {
+        signatures: ["claimSig1"],
+        message: {
+          accountKeys: [{ pubkey: LIVE_CREATOR }],
+          instructions: [{ programId: PUMP_PROGRAM_ID.toBase58(), accounts: [LIVE_CREATOR, bcVault], data: DISC_COLLECT_CREATOR_FEE }],
+        },
+      },
+      meta: { err: null, preBalances: [1_000_000_000], postBalances: [21_000_000_000] }, // +20 SOL fees
     };
-    const launchTx: RpcTransaction = {
+    const buyTx: RpcTransaction = {
       blockTime: 1796800000,
-      transaction: { signatures: ["launchSig1"], message: { accountKeys: [LIVE_CREATOR] } },
+      transaction: {
+        signatures: ["buySig1"],
+        message: { accountKeys: [LIVE_CREATOR], instructions: [{ programId: PUMP_PROGRAM_ID.toBase58(), data: "buy" }] },
+      },
       meta: {
         err: null,
+        preBalances: [5_000_000_000],
+        postBalances: [2_000_000_000],
         preTokenBalances: [],
         postTokenBalances: [{
-          accountIndex: 0,
+          accountIndex: 1,
           mint: LIVE_MINT,
           owner: LIVE_CREATOR,
           uiTokenAmount: { amount: "50000000000000", decimals: 6, uiAmount: 50_000_000 },
         }],
       },
     };
+    const sellTx: RpcTransaction = {
+      blockTime: 1797000000,
+      transaction: {
+        signatures: ["sellSig1"],
+        message: { accountKeys: [LIVE_CREATOR], instructions: [{ programId: PUMP_AMM_PROGRAM_ID.toBase58(), data: "sell" }] },
+      },
+      meta: {
+        err: null,
+        preBalances: [2_000_000_000],
+        postBalances: [12_000_000_000], // +10 SOL selling 30M tokens
+        preTokenBalances: [{ accountIndex: 1, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "50000000000000", decimals: 6 } }],
+        postTokenBalances: [{ accountIndex: 1, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "20000000000000", decimals: 6 } }],
+      },
+    };
+    const transferTx: RpcTransaction = {
+      blockTime: 1797100000,
+      transaction: {
+        signatures: ["xferSig1"],
+        message: {
+          accountKeys: [LIVE_CREATOR],
+          instructions: [{ programId: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", parsed: { type: "transferChecked", info: {} } }],
+        },
+      },
+      meta: {
+        err: null,
+        preBalances: [12_000_000_000],
+        postBalances: [11_999_995_000],
+        preTokenBalances: [{ accountIndex: 1, mint: LIVE_MINT, owner: LIVE_CREATOR, uiTokenAmount: { amount: "20000000000000", decimals: 6 } }],
+        postTokenBalances: [],
+      },
+    };
+
+    const allTxs = [claimTx, transferTx, sellTx, buyTx];
+    let heliusCalls = 0;
 
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
       const u = new URL(String(url));
       if (u.host.includes("solana.com") || u.host.includes("helius")) {
         const body = JSON.parse(String(init?.body));
         if (Array.isArray(body)) {
-          return Response.json(body.map((req: { id: number }) => ({ id: req.id, result: claimTx })));
+          return Response.json(body.map((req: { id: number; params: [string] }) => {
+            const match = allTxs.find(t => t.transaction?.signatures?.[0] === req.params[0]) ?? null;
+            return { id: req.id, result: match };
+          }));
         }
         const { method, params } = body;
         if (method === "getAccountInfo") {
@@ -235,21 +407,37 @@ describe("/api/cut route", () => {
           }
           return Response.json({ result: { value: null } });
         }
-        if (method === "getTokenAccountBalance" && params[0] === ammVaultAta) {
-          return Response.json({ result: { value: { amount: "3000000000", decimals: 9, uiAmount: 3.0 } } });
+        if (method === "getTokenAccountBalance") {
+          if (params[0] === ammVaultAta) {
+            return Response.json({ result: { value: { amount: "3000000000", decimals: 9, uiAmount: 3.0 } } });
+          }
+          if (params[0] === ammVaultUsdcAta) {
+            return Response.json({ result: { value: { amount: "0", decimals: 6, uiAmount: 0 } } });
+          }
+          return Response.json({ error: { code: -32602, message: "not found" } });
         }
         if (method === "getTokenAccountsByOwner") {
-          // Creator sold 100% of bag (0 remaining).
+          // Creator exited 100% of bag (0 remaining).
           return Response.json({ result: { value: [] } });
         }
         if (method === "getTransactionsForAddress") {
           if (!opts.helius) return Response.json({ error: { code: -32601, message: "Method not found" } });
-          if (params[0] === LIVE_MINT) return Response.json({ result: { data: [launchTx] } });
-          if (params[0] === bcVault) return Response.json({ result: { data: [claimTx] } });
-          return Response.json({ result: { data: [] } });
+          heliusCalls++;
+          if (params[0] === LIVE_CREATOR) {
+            const pageToken = params[1]?.paginationToken;
+            if (opts.capped) {
+              // Simulate a creator with > 10 pages of history.
+              return Response.json({ result: { data: pageToken ? [] : allTxs, paginationToken: `tok-${heliusCalls}` } });
+            }
+            if (!pageToken) return Response.json({ result: { data: [claimTx, transferTx], paginationToken: "page2" } });
+            return Response.json({ result: { data: [sellTx, buyTx], paginationToken: null } });
+          }
+          return Response.json({ result: { data: [], paginationToken: null } });
         }
         if (method === "getSignaturesForAddress") {
-          if (params[0] === bcVault) return Response.json({ result: [{ signature: "claimSig1", err: null }] });
+          if (params[0] === LIVE_CREATOR) {
+            return Response.json({ result: allTxs.map(t => ({ signature: t.transaction!.signatures![0], err: null })) });
+          }
           return Response.json({ result: [] });
         }
         return Response.json({ result: null });
@@ -294,28 +482,29 @@ describe("/api/cut route", () => {
       throw new Error(`Unexpected mocked URL: ${u.href}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    return createApp(() => ({
+    const app = createApp(() => ({
       COINGECKO_API_TIER: "demo",
       ...(opts.helius ? { HELIUS_API_KEY: "test-key" } : {}),
     }));
+    return { app, getHeliusCalls: () => heliusCalls };
   }
 
   it("validates query parameters", async () => {
-    const app = mockUpstreams({ pumpFun: false, helius: false });
+    const { app } = mockUpstreams({ pumpFun: false, helius: false });
     expect((await app.request("/api/cut?mint=not-a-mint")).status).toBe(400);
     expect((await app.request(`/api/cut?mint=${NON_PUMP_MINT}&currency=xyz`)).status).toBe(400);
   });
 
   it("returns isPumpFun: false for non-pump.fun tokens", async () => {
-    const app = mockUpstreams({ pumpFun: false, helius: false });
+    const { app } = mockUpstreams({ pumpFun: false, helius: false });
     const res = await app.request(`/api/cut?mint=${NON_PUMP_MINT}`);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.isPumpFun).toBe(false);
   });
 
-  it("computes Farmer verdict with Helius launch buy and OHLCV fee estimate", async () => {
-    const app = mockUpstreams({ pumpFun: true, helius: true });
+  it("computes exact cashout headline across paginated Helius creator history and caches the creator scan", async () => {
+    const { app, getHeliusCalls } = mockUpstreams({ pumpFun: true, helius: true });
     const res = await app.request(`/api/cut?mint=${LIVE_MINT}`);
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -325,28 +514,50 @@ describe("/api/cut route", () => {
       creator: LIVE_CREATOR,
       verdict: "farmer",
       verdictLabel: "Farmer",
-      vault: { claimCount: 1 },
-      devBag: { currentHoldingPct: 0, launchBuyPct: 5, soldPct: 100 },
+      vault: { claimCount: 1, exampleClaimSig: "claimSig1", scanCapped: false, scannedTxs: 4 },
+      devBag: { currentHoldingPct: 0, launchBuyPct: 5, soldPct: 100, sellCount: 1, movedOutCount: 1 },
     });
     // 2 SOL claimable in bcVault (after 890,880 rent) + 3 WSOL in ammVaultAta = 5 SOL unclaimed
     expect(body.vault.unclaimedSol).toBeCloseTo(5.0, 5);
-    expect(body.vault.claimedSol).toBeCloseTo(4.0, 5);
+    expect(body.vault.claimedSol).toBeCloseTo(20.0, 5);
+    expect(body.devBag.soldSol).toBeCloseTo(10.0, 5);
+    expect(body.devBag.movedOutPct).toBeCloseTo(2.0, 5);
+    expect(body.links.exampleClaimSolscanUrl).toBe("https://solscan.io/tx/claimSig1");
     expect(body.coin.lifetimeVolumeUsd).toBe(1_000_000);
     expect(body.coin.estimatedFeesUsd).toBeGreaterThan(5_000);
-    expect(body.coin.priceDropFromPeakPct).toBeCloseTo(-93.33, 1);
-    expect(body.summary).toContain("est.");
+    expect(body.summary).toBe(
+      "Dev cashed out $4.5K: $3K fees (all their coins) + $1.5K selling this bag · −93% from peak",
+    );
+    expect(body.summary).not.toContain("est.");
+    expect(body.summary).not.toContain("≥");
+    expect(getHeliusCalls()).toBe(2);
+
+    // Different currency misses CutData cache key but reuses cached creator fees + bag scan (0 new Helius calls).
+    const resEur = await app.request(`/api/cut?mint=${LIVE_MINT}&currency=eur`);
+    expect(resEur.status).toBe(200);
+    expect(getHeliusCalls()).toBe(2);
   });
 
-  it("degrades gracefully on standard public RPC without Helius", async () => {
-    const app = mockUpstreams({ pumpFun: true, helius: false });
+  it("marks the headline with ≥ when creator history pagination hits the page cap", async () => {
+    const { app, getHeliusCalls } = mockUpstreams({ pumpFun: true, helius: true, capped: true });
+    const res = await app.request(`/api/cut?mint=${LIVE_MINT}`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.vault.scanCapped).toBe(true);
+    expect(body.summary).toContain("Dev cashed out ≥ $4.5K");
+    expect(getHeliusCalls()).toBe(10);
+  });
+
+  it("falls back to standard public RPC when Helius is not configured", async () => {
+    const { app } = mockUpstreams({ pumpFun: true, helius: false });
     const res = await app.request(`/api/cut?mint=${LIVE_MINT}`);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.isPumpFun).toBe(true);
     expect(body.verdict).toBe("farmer");
-    expect(body.vault.claimedSol).toBeCloseTo(4.0, 5);
-    expect(body.devBag.currentHoldingPct).toBe(0);
-    expect(body.devBag.launchBuyPct).toBeNull();
-    expect(body.devBag.soldPct).toBeNull();
+    expect(body.vault.claimedSol).toBeCloseTo(20.0, 5);
+    expect(body.devBag.soldSol).toBeCloseTo(10.0, 5);
+    expect(body.devBag.movedOutPct).toBeCloseTo(2.0, 5);
+    expect(body.vault.scanCapped).toBe(false);
   });
 });
