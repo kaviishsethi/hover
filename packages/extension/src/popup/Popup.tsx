@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { COINGECKO_ATTRIBUTION, SUPPORTED_CURRENCIES } from "@app/shared";
 import type { CurrencyCode } from "@app/shared";
-import { sendBackground } from "../shared/messages";
+import { DEFAULT_PROXY_URL, sendBackground } from "../shared/messages";
 import type { ExtensionSettings } from "../shared/messages";
 import { HoverMark } from "../shared/HoverMark";
 
-export const DEFAULT_PROXY_URL = "http://localhost:8787";
 type Health = "checking" | "connected" | "offline";
 
 export function Popup({ send = sendBackground }: { send?: typeof sendBackground }) {

@@ -43,3 +43,6 @@ export async function sendBackground<T extends BackgroundRequest>(request: T): P
     return { ok: false, error: "Hover is unavailable. Reload and try again." };
   }
 }
+
+/** Hosted Hover proxy (Railway). Override per install in the popup, or at build time with VITE_PROXY_URL. */
+export const DEFAULT_PROXY_URL = "https://proxy-production-1626b4c0.up.railway.app";

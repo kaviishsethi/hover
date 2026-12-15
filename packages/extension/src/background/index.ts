@@ -1,6 +1,7 @@
 import { SUPPORTED_CURRENCIES } from "@app/shared";
 import type { CutData, TokenCardData } from "@app/shared";
 import type { BackgroundRequest, BackgroundResponse, ExtensionSettings } from "../shared/messages";
+import { DEFAULT_PROXY_URL } from "../shared/messages";
 
 function proxyUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return;
@@ -17,7 +18,7 @@ function proxyUrl(value: unknown): string | undefined {
 const defaults: ExtensionSettings = {
   enabled: true,
   currency: "usd",
-  proxyUrl: proxyUrl(import.meta.env.VITE_PROXY_URL) ?? "http://localhost:8787",
+  proxyUrl: proxyUrl(import.meta.env.VITE_PROXY_URL) ?? DEFAULT_PROXY_URL,
 };
 let settings = defaults;
 function mergeSettings(patch: Partial<ExtensionSettings>): ExtensionSettings {

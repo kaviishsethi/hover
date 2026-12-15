@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Popup } from "../popup/Popup";
+import { DEFAULT_PROXY_URL } from "../shared/messages";
 import type { BackgroundRequest, ExtensionSettings, sendBackground } from "../shared/messages";
 
 afterEach(cleanup);
@@ -56,7 +57,7 @@ it("saves and resets a custom proxy URL", async () => {
   expect(send).toHaveBeenCalledWith({ type: "SET_SETTINGS", settings: { proxyUrl: "https://hover.example.com" } });
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reset" })));
   expect(send).toHaveBeenLastCalledWith({ type: "HEALTH_CHECK" });
-  expect((screen.getByLabelText("Proxy URL") as HTMLInputElement).value).toBe("http://localhost:8787");
+  expect((screen.getByLabelText("Proxy URL") as HTMLInputElement).value).toBe(DEFAULT_PROXY_URL);
 });
 
 it("credits CoinGecko", async () => {

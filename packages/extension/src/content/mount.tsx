@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { DEFAULT_PROXY_URL } from "../shared/messages";
 import type { BackgroundRequest, ExtensionSettings } from "../shared/messages";
 import { observeTimeline } from "./detector";
 import type { HoverTarget } from "./detector";
@@ -11,7 +12,6 @@ import styles from "./hover.css?inline";
 
 export const HOST_ID = "hover-card-root";
 const EXIT_MS = 150;
-const DEFAULT_PROXY = "http://localhost:8787";
 
 type Lookup = Omit<Extract<BackgroundRequest, { type: "LOOKUP" }>, "type">;
 
@@ -38,7 +38,7 @@ export function mountHover({ services, watchSettings, openOnClick = false }: Mou
   const reactRoot = createRoot(container);
 
   let theme: XTheme = "light";
-  let proxyUrl = DEFAULT_PROXY;
+  let proxyUrl = DEFAULT_PROXY_URL;
   let active: HoverTarget | null = null;
   let openId = 0;
   let state: HoverCardState = { status: "loading" };
@@ -128,7 +128,7 @@ export function mountHover({ services, watchSettings, openOnClick = false }: Mou
   }
 
   function applySettings(next: Partial<ExtensionSettings> | undefined) {
-    proxyUrl = next?.proxyUrl ?? DEFAULT_PROXY;
+    proxyUrl = next?.proxyUrl ?? DEFAULT_PROXY_URL;
     setEnabled(next?.enabled !== false);
   }
 
