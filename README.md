@@ -58,13 +58,13 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 git clone https://github.com/kaviishsethi/readout.git hover && cd hover && npm install && npm run demo
 ```
 
-Open **`http://localhost:8787`** — hover (or tap on mobile) any `$TICKER` or Solana mint, or paste your own into the bar at the top. Without `COINGECKO_API_KEY`, it opens with offline sample data; add a free CoinGecko Demo (or Pro) key to `.env.local` and restart for live mainnet data:
+Open **`http://localhost:8787`** — hover (or tap on mobile) any `$TICKER` or Solana mint, or paste your own into the bar at the top. Without `COINGECKO_API_KEY`, it opens with offline sample data; add a free CoinGecko Demo (or Pro) key to `.env.local` and restart for live mainnet data. One line needs a paid CoinGecko plan: sales by wallets the dev sent tokens to come from `top_traders`, which is Analyst plan and up. On a Demo key that line is left out and the rest of the card works.
 
 ```bash
 cp .env.example .env.local   # set COINGECKO_API_KEY=<your key>
 ```
 
-For the full Cut, also set `HELIUS_API_KEY` (a free Helius key works). With it Hover scans up to 1,000 of the dev wallet's transactions. Without it, public RPC stops after the latest 20, and totals show as lower bounds (`≥`).
+For the full Cut, also set `HELIUS_API_KEY` (Helius's docs list no plan requirement for the method it uses). With it Hover scans up to 1,000 of the dev wallet's transactions. Without it, public RPC stops after the latest 20, and totals show as lower bounds (`≥`).
 
 **Install the Chrome extension on x.com:**
 
@@ -118,7 +118,7 @@ CoinGecko powers token discovery, pricing, security metadata, and historical vol
 | `GET /onchain/networks/solana/pools/{address}` | Resolves a pool address linked in a tweet back to its base token mint. |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/day?aggregate=1&limit=1000&currency=usd` | **The Cut:** up to 1,000 daily OHLCV candles on `pump-fun` and `pumpswap` pools to compute lifetime volume, daily peak price, drawdown from peak, the **Buyers** line (share of lifetime volume that traded above today's price), and estimated per-coin creator fees. |
 | `GET /onchain/networks/solana/tokens/{address}/info` | Mint/freeze authority, `is_honeypot`, `gt_verified`, `gt_score`, holder count, and top-10 share. |
-| `GET /onchain/networks/solana/tokens/{address}/top_traders?traders=50&sort=total_sell_usd_desc` | **The Cut:** the coin's top 50 sellers. Any of them that received this coin straight from the creator wallet (matched onchain) is shown as *sold by a wallet the dev sent tokens to*. This is shown as context only. It is never added to the dev's cashout or used by the verdict, because those wallets may belong to a team member, an influencer or a buyer. |
+| `GET /onchain/networks/solana/tokens/{address}/top_traders?traders=50&sort=total_sell_usd_desc` | *(Analyst plan and up; skipped on Demo.)* **The Cut:** the coin's top 50 sellers. Any of them that received this coin straight from the creator wallet (matched onchain) is shown as *sold by a wallet the dev sent tokens to*. This is shown as context only. It is never added to the dev's cashout or used by the verdict, because those wallets may belong to a team member, an influencer or a buyer. |
 | `GET /onchain/networks/solana/tokens/{address}/top_holders?holders=10` | Top-10 holder concentration (falls back gracefully to `/info` on 401/403). |
 
 **Why there is a proxy (`packages/proxy`):** anything shipped inside a browser extension can be extracted, so the extension ships **no API keys**. It talks only to the Hover proxy:
@@ -162,11 +162,12 @@ Fetched asynchronously after the main card renders (so it never blocks or breaks
 The headline line of **The Cut** is built from **exact on-chain facts**, plus CoinGecko-reported sales by wallets the dev sent tokens to. It never uses estimates:
 
 - **Exact (on-chain, headline):**
-  - **Fee claims cashed out (creator-wide):** sum of SOL, WSOL, and USDC/USDT the creator wallet actually received in Pump.fun (`collect_creator_fee` / `v2`, `distribute_creator_fees` / `v2`) and PumpSwap (`collect_coin_creator_fee`) transactions. Pump.fun creator vaults are keyed by creator, so fee claims cover every coin the dev earns from. The same scan finds the coins the dev wallet launched itself (Pump `create` / `create_v2` instructions it paid for, discriminators from the published IDL), so the label says *(their only launch)* or *(all 9 of their launches)*. When this coin's launch isn't in the dev wallet's history, it falls back to *(all their coins)*, or *(shared)* for fee-shared coins.
+  - **Fee claims (all launches):** sum of SOL, WSOL, and USDC/USDT the creator wallet actually received in Pump.fun (`collect_creator_fee` / `v2`, `distribute_creator_fees` / `v2`) and PumpSwap (`collect_coin_creator_fee`) transactions. Pump.fun creator vaults are keyed by creator, so fee claims cover every coin the dev earns from. The same scan finds the coins the dev wallet launched itself (Pump `create` / `create_v2` instructions it paid for, discriminators from the published IDL), so the label says *(their only launch)* or *(all 9 of their launches)*. When this coin's launch isn't in the dev wallet's history, it falls back to *(all their launches)*, or *(shared)* for fee-shared coins.
   - **Bag sale proceeds (this coin):** SOL/WSOL and USDC/USDT the creator received in transactions where their balance of **this** mint decreased on a DEX or bonding curve.
   - **Moved to other wallets (this coin):** tokens transferred out to other wallets or lockers without receiving SOL/stablecoin proceeds are counted separately in the breakdown and never inflated into sale proceeds.
   - **Dollar values:** each claim and sale's SOL is converted at CoinGecko's SOL/USD for the day of that transaction; USDC/USDT count at face value. Only days outside CoinGecko's available history fall back to today's price, and the breakdown says so.
   - **Lower bounds vs. complete scans:** if the creator-history scan reaches the creator's first transaction, totals are shown as exact (`Dev cashed out 284 SOL...`). If it hits the page cap (1,000 txs on Helius, 20 fetched txs on public RPC) or time budget, totals are prefixed with **`≥`** and the breakdown reports `Scanned last N txs (≥)`. Hover never extrapolates.
+  - **Known limit:** a claim or sale is the wallet's net SOL/stablecoin change in that transaction. If the dev bundles another transfer into the same transaction, it is counted with it.
 - **Wallets the dev sent tokens to (headline when present):** the wallets come from the creator's own transfers onchain; what they sold comes from CoinGecko's `top_traders` (top 50 sellers). This is CoinGecko-reported, not an onchain sum, so the breakdown says so and links each wallet on Solscan. Wallets outside the top 50 are not counted, so it can only understate.
 - **Exact (on-chain, breakdown):** `Unclaimed in vaults` (bonding-curve PDA lamports minus rent + PumpSwap WSOL and USDC vault ATAs) and current creator token holding %.
 - **Approximate (shown with `≈`): the Buyers line.** Share of lifetime USD volume, from CoinGecko daily candles on the coin's pump.fun and PumpSwap pools, that traded above today's price. A day whose range crosses today's price is split evenly across that range. It is hidden under $5K lifetime volume. It never claims buyers lost money, only that anyone who bought above today's price and still holds is down.
@@ -219,12 +220,12 @@ npm run build       # shared → proxy → extension (packages/extension/dist)
 npm run build:sandbox --workspace=@app/extension
 ```
 
-**212 tests**, all offline: CoinGecko, Helius and Solana RPC are mocked, so no API key or network is needed.
+**214 tests**, all offline: CoinGecko, Helius and Solana RPC are mocked, so no API key or network is needed.
 
 | Package | Tests | What they cover |
 |---|---:|---|
 | `packages/shared` | 143 | Address/cashtag parsers, formatters, token verdict engine, The Cut verdict rules (what may and may not trigger each label), Buyers and Track record lines |
-| `packages/proxy` | 34 | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, creator-history claim, bag-sale and launch parsing, cache &amp; coalescing |
+| `packages/proxy` | 36 | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks that lead with The Cut), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, creator-history claim, bag-sale and launch parsing, cache &amp; coalescing |
 | `packages/extension` | 35 | X timeline detector, theme observer, hover card + The Cut UI, popup, wallet client |
 
 ---

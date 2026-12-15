@@ -49,7 +49,7 @@ describe("evaluateCutVerdict", () => {
     expect(res.verdictLabel).toBe("Cashed out as it fell");
     expect(res.tone).toBe("danger");
     expect(res.summary).toBe(
-      "Dev cashed out ≥ $41.2K: $33.35K fees (all their coins) + $7.85K selling this bag · −73% from peak",
+      "Dev cashed out ≥ $41.2K: $33.35K fees (all their launches) + $7.85K selling this bag · −73% from peak",
     );
     expect(res.summary).not.toContain("est.");
     expect(res.reasons).toEqual([
@@ -69,7 +69,7 @@ describe("evaluateCutVerdict", () => {
     // $300 of the dev's own cashout is under the $500 line, and those wallets may not be the dev's.
     expect(res.verdict).not.toBe("farmer");
     expect(res.summary).toBe(
-      "Dev cashed out $300.00 in creator fees (all their coins) · $104.6K sold by a wallet the dev sent tokens to · −75% from peak",
+      "Dev cashed out $300.00 in creator fees (all their launches) · $104.6K sold by a wallet the dev sent tokens to · −75% from peak",
     );
     expect(res.reasons.join(" ")).not.toContain("sent tokens");
   });
@@ -88,7 +88,7 @@ describe("evaluateCutVerdict", () => {
     }));
     expect(res.verdict).toBe("farmer");
     expect(res.summary).toBe(
-      "Dev cashed out $41.2K: $33.35K fees (all their coins) + $7.85K selling this bag · −73% from peak",
+      "Dev cashed out $41.2K: $33.35K fees (all their launches) + $7.85K selling this bag · −73% from peak",
     );
     expect(res.summary).not.toContain("≥");
   });
@@ -99,8 +99,8 @@ describe("evaluateCutVerdict", () => {
     })).summary;
     expect(fees({ launchedCoins: 1 })).toContain("fees (their only launch)");
     expect(fees({ launchedCoins: 9, scanCapped: true })).toContain("fees (all 9+ of their launches)");
-    expect(fees({ launchedCoins: 1, scanCapped: true })).toContain("fees (all their coins)");
-    expect(fees({ launchedCoins: null })).toContain("fees (all their coins)");
+    expect(fees({ launchedCoins: 1, scanCapped: true })).toContain("fees (all their launches)");
+    expect(fees({ launchedCoins: null })).toContain("fees (all their launches)");
   });
 
   it("formats mixed SOL and USDC exact cashouts cleanly", () => {
@@ -119,7 +119,7 @@ describe("evaluateCutVerdict", () => {
     }));
     expect(res.verdict).toBe("farmer");
     expect(res.summary).toBe(
-      "Dev cashed out $123.2K: $80.16K fees (all their coins) + $43.04K selling this bag · −73% from peak",
+      "Dev cashed out $123.2K: $80.16K fees (all their launches) + $43.04K selling this bag · −73% from peak",
     );
   });
 
@@ -206,7 +206,7 @@ describe("evaluateCutVerdict", () => {
     expect(res.verdict).toBe("builder");
     expect(res.verdictLabel).toBe("Dev still holding");
     expect(res.tone).toBe("good");
-    expect(res.summary).toContain("Dev cashed out $4.08K in creator fees (all their coins)");
+    expect(res.summary).toContain("Dev cashed out $4.08K in creator fees (all their launches)");
     expect(res.summary).toContain("holds 4.2%");
     expect(res.summary).not.toContain("est.");
     expect(res.reasons).toEqual([
@@ -373,7 +373,7 @@ describe("formatCutReply", () => {
     const withSymbol = formatCutReply({
       symbol: "pearl",
       mint,
-      summary: "Dev cashed out 73.2 SOL ($4.08K) in creator fees (all their coins) · holds 4.2% · −59% from peak",
+      summary: "Dev cashed out 73.2 SOL ($4.08K) in creator fees (all their launches) · holds 4.2% · −59% from peak",
       verdictLabel: "Dev still holding",
     });
     expect(withSymbol.startsWith("$PEARL, The Cut: ")).toBe(true);

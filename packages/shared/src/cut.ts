@@ -11,7 +11,7 @@ import type { CurrencyCode, CutVerdict, CutVerdictLabel, FactStatus } from "./ty
  *   Also triggers when the dev did both while price is down ≥50% (`FARMER_DUMP_AND_FEE_DROP_PCT`).
  *   Estimates, creator-wide fees and other wallets' sales never trigger it.
  * - **Ghost**: 24h trading volume is below `$1,000` (`GHOST_VOL_24H_USD`). Claim activity is not
- *   used here: creator fee claims are creator-wide across all their coins.
+ *   used here: creator fee claims are creator-wide across all their launches.
  * - **Builder**: coin is still alive (24h volume ≥ `$5,000`, drop not worse than `-80%`) AND
  *   the dev still holds skin in the game (exited ≤ 50% of launch bag, or currently holds ≥ 0.5%
  *   of total supply when launch-buy history is unavailable).
@@ -162,7 +162,7 @@ function feeScopeLabel(input: CutVerdictInput): string {
   const launched = input.launchedCoins ?? null;
   if (launched === 1 && !input.scanCapped) return "their only launch";
   if (launched !== null && launched > 1) return `all ${launched}${input.scanCapped ? "+" : ""} of their launches`;
-  return "all their coins";
+  return "all their launches";
 }
 
 function buildBagContext(input: CutVerdictInput): string | null {

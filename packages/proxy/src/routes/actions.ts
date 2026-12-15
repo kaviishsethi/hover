@@ -1,6 +1,7 @@
 import { COINGECKO_ATTRIBUTION, isValidSolanaAddress } from "@app/shared";
 import type { Hono } from "hono";
 import type { JupiterClient } from "../services/jupiter.js";
+import type { CutService } from "../services/pumpfun.js";
 import type { Resolver } from "../services/resolver.js";
 import { SOL, USDC } from "../services/solana.js";
 
@@ -13,15 +14,19 @@ const fallbackIcon = "https://coin-images.coingecko.com/coins/images/4128/large/
 
 export function registerActions<E extends { Bindings: object }>(
   app: Hono<E>,
-  services: (env: E["Bindings"]) => { resolver: Resolver; jupiter: JupiterClient },
+  services: (env: E["Bindings"]) => { resolver: Resolver; jupiter: JupiterClient; cut: CutService },
 ): void {
   app.get("/actions.json", c => c.json({ rules: [{ pathPattern: pattern, apiPath: pattern }] }));
 
   app.get("/api/actions/buy/:mint", async c => {
     const mint = c.req.param("mint");
     if (!isValidSolanaAddress(mint)) return c.json({ message: "Invalid token mint" }, 400);
-    const { resolver } = services(c.env);
-    const card = await resolver.resolveLookup({ kind: "address", q: mint, currency: "usd" });
+    const { resolver, cut } = services(c.env);
+    // On a pump.fun coin the Blink leads with The Cut, as the card does; the generic verdict is the fallback.
+    const [card, cutData] = await Promise.all([
+      resolver.resolveLookup({ kind: "address", q: mint, currency: "usd" }),
+      mint.endsWith("pump") ? cut.getCut(mint).catch(() => null) : null,
+    ]);
     if (!card.token || card.token.address !== mint) return c.json({ message: "Token mint not found" }, 404);
     const path = `/api/actions/buy/${mint}`;
     const actions = (["USDC", "SOL"] as const).filter(asset => mint !== (asset === "USDC" ? USDC : SOL))
@@ -30,7 +35,9 @@ export function registerActions<E extends { Bindings: object }>(
       type: "action",
       icon: card.token.imageUrl || fallbackIcon,
       title: `Buy $10 of $${card.token.symbol.toUpperCase()}`,
-      description: `${card.verdictTitle}. ${card.verdictSubtitle} ${COINGECKO_ATTRIBUTION}`,
+      description: cutData?.isPumpFun
+        ? `The Cut: ${cutData.verdictLabel}. ${cutData.summary.replace(/[.!?]?$/, ".")} ${COINGECKO_ATTRIBUTION}`
+        : `${card.verdictTitle}. ${card.verdictSubtitle} ${COINGECKO_ATTRIBUTION}`,
       label: actions[0].label,
       links: { actions },
     });

@@ -578,7 +578,7 @@ describe("/api/cut route", () => {
     expect(body.coin.lifetimeVolumeUsd).toBe(1_000_000);
     expect(body.coin.estimatedFeesUsd).toBeGreaterThan(5_000);
     expect(body.summary).toBe(
-      "Dev cashed out $4.5K: $3K fees (all their coins) + $1.5K selling this bag · −93% from peak",
+      "Dev cashed out $4.5K: $3K fees (all their launches) + $1.5K selling this bag · −93% from peak",
     );
     expect(body.summary).not.toContain("est.");
     expect(body.summary).not.toContain("≥");
@@ -603,7 +603,7 @@ describe("/api/cut route", () => {
     expect(body.devBag.soldUsd).toBeCloseTo(2_000, 6);
     expect(body.solPricing).toBe("daily");
     expect(body.summary).toBe(
-      "Dev cashed out $4K: $2K fees (all their coins) + $2K selling this bag · −93% from peak",
+      "Dev cashed out $4K: $2K fees (all their launches) + $2K selling this bag · −93% from peak",
     );
   });
 
@@ -619,7 +619,7 @@ describe("/api/cut route", () => {
     expect(body.devBag.linkedSoldUsd).toBeCloseTo(2_500, 6);
     expect(body.devBag.linkedWallets).toEqual([{ address: LINKED_WALLET, soldUsd: 2_500 }]);
     expect(body.summary).toBe(
-      "Dev cashed out $4.5K: $3K fees (all their coins) + $1.5K selling this bag · $2.5K sold by a wallet the dev sent tokens to · −93% from peak",
+      "Dev cashed out $4.5K: $3K fees (all their launches) + $1.5K selling this bag · $2.5K sold by a wallet the dev sent tokens to · −93% from peak",
     );
   });
 

@@ -428,7 +428,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
             )}
             <dl className="cut-rows">
               <div className="cut-row">
-                <dt>Fee claims cashed out (dev-wide)</dt>
+                <dt>Fee claims (all launches)</dt>
                 <dd className="num">
                   {formatExactTake(
                     vault.claimedSol,

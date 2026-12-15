@@ -1,19 +1,20 @@
 /**
  * Illustrative card data for component tests and the offline sandbox. Shapes follow the proxy's TokenCardData;
- * numbers are sample values, not live market data.
+ * numbers are sample values, not live market data. Every address except BONK, USDC and SOL was generated
+ * for these fixtures and checked to hold no mainnet account, so no real token or wallet carries invented numbers.
  */
 import { COINGECKO_ATTRIBUTION, evaluateCutVerdict, evaluateVerdict } from "@app/shared";
 import type { AlternateToken, CutData, PlainFact, SwapQuoteResponse, TokenCardData, TokenSecurity } from "@app/shared";
 
 export const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-export const FAKE_BONK = "BonkUg9t46HnxF4erZzmnB4Ae6oEcDS4V66zqUoUhwWY";
+export const FAKE_BONK = "FiTAPpEtpzA5xFdcpUnH8KcTgjUCQCikkZyyDmXSR9gR";
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-export const NEW_TOKEN = "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump";
-export const FARMER_MINT = "8RinAUyF2GWjXWKn825STramYj5PN1ZJArJRLtkypump";
-export const BUILDER_MINT = "dhPA9FijgshuK7aG7VrgwY2qCxmxkxSvy2FUe2Wpump";
-export const GHOST_MINT = "7B6uLabC7msG2VffH1txzqLMocn7CUWXCJJeBbn7pump";
-const CAT_A = "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr";
-const CAT_B = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
+export const NEW_TOKEN = "Aev947dExWcwwxAS1YGXgPyLsBG3duMqaWXWzrQVpump";
+export const FARMER_MINT = "59nYYr112HXsjrS1qm4Y8Rj7UJYLeaT5P9YR7e4fpump";
+export const BUILDER_MINT = "5dshYmG7WGEhj2U3JXXvo1Yvs9ZbrnbHmwZ8rosipump";
+export const GHOST_MINT = "3CJSfWtdXa6B2UFx7yDRpfrYrUixzSPm7BH4PqGhpump";
+const CAT_A = "FF54n5mkk5qWMo4hHmnNr8372FbuLGsCVQRq5samJRLk";
+const CAT_B = "EjYp763oSQGRsGT8oi4AXz6TsGqLeARfMjdPhdF9Ywxp";
 
 const alt = (address: string, name: string, symbol: string, liquidityUsd: number | null, extra: Partial<AlternateToken> = {}): AlternateToken => ({
   address, name, symbol, imageUrl: null, priceUsd: null, marketCapUsd: null, liquidityUsd,
@@ -25,10 +26,10 @@ const canonicalBonk = alt(BONK, "Bonk", "BONK", 18_400_000, {
 });
 
 const bonkLookalikes = [
-  alt("8wXtPeU6557ETkp9WHFY1n1EcU6NxDvbAggHGsMYiHsB", "Bonk 2.0", "BONK", 41_200),
-  alt("5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC", "BONK INU", "BONK", 8_900),
-  alt("6dhTynDkYsVM7cbF7TKfC9DWB636TcEM935fq7JzL2ES", "Baby Bonk", "BONK", 2_300),
-  alt("9nEqaUcb16sQ3Tn1psbkWqyhPdLmfHWjKGymREjsAgTE", "bonk", "BONK", 640),
+  alt("7JjDVwTrPjQzcgzePG8snsuMzcEQ21Hy4W9YzXBRgm1V", "Bonk 2.0", "BONK", 41_200),
+  alt("AS1QrhNhhCmrVBmZNWVvumvXbkjrLyA3VeGWXXBF3jB1", "BONK INU", "BONK", 8_900),
+  alt("CPWx9qCeeRFYX6r9rQXjz6NmXxsB1cfmzbZqW8kFZ8u4", "Baby Bonk", "BONK", 2_300),
+  alt("G2yB6tUP18KmA62aoheH3MnniAdWnudxeycyvTauAcMK", "bonk", "BONK", 640),
 ];
 
 const security = (patch: Partial<TokenSecurity> = {}): TokenSecurity => ({
@@ -124,7 +125,7 @@ export const usdc = solanaCard("USDC", "cashtag", token({
   priceUsd: 1.0001, priceLocal: 1.0001, priceChange24h: 0.01, marketCapUsd: 61_000_000_000, marketCapLocal: 61_000_000_000,
   liquidityUsd: 420_000_000, liquidityLocal: 420_000_000, poolAgeDays: 1500, top10HolderPct: 52.3,
   security: security({ mintAuthority: "active", freezeAuthority: "active" }),
-}), { otherMatchesCount: 23, alternates: [alt("Fu5yWfSJmbUQ5D3PwmuAZFrXFUQrkWTyBPU2hyM8V1qx", "USD Coin (fake)", "USDC", 1_100)] });
+}), { otherMatchesCount: 23, alternates: [alt("8pjMCYqEcrNCuxdf268q1cYenxjYG8ejsLs3dcpuEh8h", "USD Coin (fake)", "USDC", 1_100)] });
 
 const chainFact: PlainFact = {
   id: "chain", label: "Chain", shortValue: "Native on Ethereum — view only",
@@ -141,7 +142,7 @@ export const eth: TokenCardData = {
   }),
   copycat: {
     otherMatchesCount: 7, canonicalToken: null, postMismatch: false, postLinkedAddress: null, message: null,
-    alternates: [alt("2FPyTwcZLUg1MDrwsyoP4D6s1tM7hAkHYRjkNb5w6Pxk", "Ether (Portal)", "ETH", 2_800_000), alt(CAT_B, "ETH on Sol", "ETH", 3_400)],
+    alternates: [alt("E6g1Tq8gpH5GEmGFsd2qgWDkgWGeaGCYjp4sjQniRANL", "Ether (Portal)", "ETH", 2_800_000), alt(CAT_B, "ETH on Sol", "ETH", 3_400)],
   },
   currency: "usd", fxRate: 1, fetchedAt: "2026-12-10T12:00:00.000Z", attribution: COINGECKO_ATTRIBUTION,
 };
@@ -159,9 +160,9 @@ export const catAmbiguous: TokenCardData = {
     alternates: [
       alt(CAT_A, "Cat in a Dogs World", "CAT", 48_200, { poolAgeDays: 310 }),
       alt(CAT_B, "Simons Cat", "CAT", 31_900),
-      alt("3oQwNvAfZMuPWjVPC12ukY7RPA9JiGwLod6Pr4Lkpump", "Catcoin", "CAT", 12_400),
-      alt("CATbDzd4b8LE4G1gC1qtqvB2mxtsL7KzbNfKJpCU1H7V", "cat", "CAT", 910),
-      alt("4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", "CAT 2.0", "CAT", null),
+      alt("3TGQGKtci2bWNWrprVY42ybvMGqNsM966bu3hD2zpump", "Catcoin", "CAT", 12_400),
+      alt("8Psr13VuSNzcyTECXdsJwyhG1AAmCPRq5bTC8ztZsS4H", "cat", "CAT", 910),
+      alt("3AJXosas52hXzcPu1Qdnkq4vXWQLBhf17hqmZmnGZcxS", "CAT 2.0", "CAT", null),
     ],
   },
   currency: "usd", fxRate: 1, fetchedAt: "2026-12-10T12:00:00.000Z", attribution: COINGECKO_ATTRIBUTION,
@@ -281,8 +282,8 @@ function makeCutFixture(
     isCashbackCoin: false,
     ...verdict,
     vault: {
-      bondingCurveVault: "DtNrXU4NDyDnnDc7rAHhU6tP8bMQeLVUXgi5j59a7HRh",
-      ammVaultAta: "ACEBdVZx2p7DotfZ2mFem4SZ8q8KbtvGS7So8zhshGiT",
+      bondingCurveVault: "CmfqeTK9m6kU3cf7gE3GacAoWd11nSfodTUTD3Qga3YS",
+      ammVaultAta: "6w3VA6QSH2DX4jUfaFEPwwKndCPcnfHZSszLA3XHBPem",
       unclaimedSol: opts.unclaimedSol,
       unclaimedUsdc,
       unclaimedUsd,
@@ -336,7 +337,7 @@ function makeCutFixture(
   };
 }
 
-export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58", {
+export const farmerCutFixture = makeCutFixture(FARMER_MINT, "2c7BvUSUXw1P2xdHuG6C2SeewPNJ5Q1Px6BSAimy4qQy", {
   graduated: true,
   ageHours: 144,
   estimatedFeesUsd: 41_200,
@@ -356,8 +357,8 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
     total: 8, checked: 8, dead: 7, noData: 0,
     // Sample launches with made-up addresses.
     recent: [
-      { address: "WKKkN9oXB7a29wf7s9QdA3BFYzckaT7EczttiHJhpc1u", name: "Sample Two", symbol: "SAMPL2", launchedAt: Math.floor(Date.now() / 1000) - 3 * 86_400, volume24hUsd: 410 },
-      { address: "iPfXRgewtTuQdYzEyrm2g7LtEZfocZWp1FGRwJWdakCe", name: "Sample One", symbol: "SAMPL1", launchedAt: Math.floor(Date.now() / 1000) - 20 * 86_400, volume24hUsd: null },
+      { address: "2yuMFYeNXJhRumPrubBNeMqFrLQvBAUXv4xzJ6EdeaUK", name: "Sample Two", symbol: "SAMPL2", launchedAt: Math.floor(Date.now() / 1000) - 3 * 86_400, volume24hUsd: 410 },
+      { address: "HvvbbBYdmq8a4mnsRZF8XQ4bWkRa5nnybxuggQ1zAHdc", name: "Sample One", symbol: "SAMPL1", launchedAt: Math.floor(Date.now() / 1000) - 20 * 86_400, volume24hUsd: null },
     ],
   },
   currentHoldingPct: 0,
@@ -367,11 +368,11 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
   sellCount: 8,
   movedOutPct: 1.9,
   movedOutCount: 2,
-  linked: [{ address: "6QVkV5EuQ3pVyjfENc2tUqR3jT5HsBHEjqSLUoEjAHa4", soldUsd: 18_400 }],
+  linked: [{ address: "CLrfiABW4PuijkTWzyeu4dQZ3w6hVUjGLoctgpj98ozL", soldUsd: 18_400 }],
   volumeAboveNowPct: 91,
 });
 
-export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
+export const builderCutFixture = makeCutFixture(BUILDER_MINT, "Ag3BTx7Ewom7SnTkUTSeEPN4DtyzeobkGUDsSMRFmrmp", {
   graduated: true,
   volumeAboveNowPct: 34,
   ageHours: 456,
@@ -397,7 +398,7 @@ export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZm
   movedOutCount: 1,
 });
 
-export const ghostCutFixture = makeCutFixture(GHOST_MINT, "9nEqaUcb16sQ3Tn1psbkWqyhPdLmfHWjKGymREjsAgTE", {
+export const ghostCutFixture = makeCutFixture(GHOST_MINT, "G2yB6tUP18KmA62aoheH3MnniAdWnudxeycyvTauAcMK", {
   graduated: false,
   ageHours: 672,
   estimatedFeesUsd: 310,
@@ -421,7 +422,7 @@ export const ghostCutFixture = makeCutFixture(GHOST_MINT, "9nEqaUcb16sQ3Tn1psbkW
   movedOutCount: 0,
 });
 
-export const tooEarlyCutFixture = makeCutFixture(NEW_TOKEN, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
+export const tooEarlyCutFixture = makeCutFixture(NEW_TOKEN, "Ag3BTx7Ewom7SnTkUTSeEPN4DtyzeobkGUDsSMRFmrmp", {
   graduated: false,
   ageHours: 4.8,
   estimatedFeesUsd: 420,
