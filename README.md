@@ -45,6 +45,7 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 | Drop from peak, and the verdict's volume lines | CoinGecko: daily candles and 24h volume |
 | **Buyers** line | CoinGecko: daily candles from the coin's pump.fun and PumpSwap pools |
 | **Track record** line | Solana finds the dev's launches; CoinGecko says which are dead |
+| **Since this post** line | X supplies the post time from its status ID or datetime. CoinGecko supplies an hourly closing price. Hover counts this coin’s direct bag sales and creator-wide fee claims at or after the post using exact onchain transaction timestamps. |
 
 ---
 
@@ -117,6 +118,7 @@ CoinGecko powers token discovery, pricing, security metadata, and historical vol
 | `GET /onchain/networks/solana/tokens/{address}/pools` | Pool discovery for market price, 24h change, pool age, and locating `pump-fun` / `pumpswap` pools for **The Cut**. |
 | `GET /onchain/networks/solana/pools/{address}` | Resolves a pool address linked in a tweet back to its base token mint. |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/day?aggregate=1&limit=1000&currency=usd` | **The Cut:** up to 1,000 daily OHLCV candles on `pump-fun` and `pumpswap` pools to compute lifetime volume, daily peak price, drawdown from peak, the **Buyers** line (share of lifetime volume that traded above today's price), and estimated per-coin creator fees. |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/hour?aggregate=1&before_timestamp=<postSec>&limit=1&currency=usd` | **Since this post** uses the close of the post’s hour on the bonding curve before migration or PumpSwap afterward. It accepts an earlier candle up to 24 hours old and omits the price if the result is later, older or missing. |
 | `GET /onchain/networks/solana/tokens/{address}/info` | Mint/freeze authority, `is_honeypot`, `gt_verified`, `gt_score`, holder count, and top-10 share. |
 | `GET /onchain/networks/solana/tokens/{address}/top_traders?traders=50&sort=total_sell_usd_desc` | *(Analyst plan and up; skipped on Demo.)* **The Cut:** the coin's top 50 sellers. Any of them that received this coin straight from the creator wallet (matched onchain) is shown as *sold by a wallet the dev sent tokens to*. This is shown as context only. It is never added to the dev's cashout or used by the verdict, because those wallets may belong to a team member, an influencer or a buyer. |
 | `GET /onchain/networks/solana/tokens/{address}/top_holders?holders=10` | Top-10 holder concentration (falls back gracefully to `/info` on 401/403). |
@@ -220,13 +222,13 @@ npm run build       # shared → proxy → extension (packages/extension/dist)
 npm run build:sandbox --workspace=@app/extension
 ```
 
-**214 tests**, all offline: CoinGecko, Helius and Solana RPC are mocked, so no API key or network is needed.
+**230 tests**, all offline: CoinGecko, Helius and Solana RPC are mocked, so no API key or network is needed.
 
 | Package | Tests | What they cover |
 |---|---:|---|
-| `packages/shared` | 143 | Address/cashtag parsers, formatters, token verdict engine, The Cut verdict rules (what may and may not trigger each label), Buyers and Track record lines |
-| `packages/proxy` | 36 | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks that lead with The Cut), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, creator-history claim, bag-sale and launch parsing, cache &amp; coalescing |
-| `packages/extension` | 35 | X timeline detector, theme observer, hover card + The Cut UI, popup, wallet client |
+| `packages/shared` | 149 | Address/cashtag parsers, formatters, token verdict engine, The Cut verdict rules (what may and may not trigger each label), Buyers, Track record and Since this post lines |
+| `packages/proxy` | 43 | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks that lead with The Cut), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, creator-history claim, bag-sale and launch parsing, cache &amp; coalescing |
+| `packages/extension` | 38 | X timeline detector, theme observer, hover card + The Cut UI, popup, wallet client |
 
 ---
 

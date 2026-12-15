@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUT_THRESHOLDS, evaluateCutVerdict, formatBuyersLine, formatCutReply, formatTrackRecord, volumeAbovePricePct } from "../cut.js";
+import { CUT_THRESHOLDS, evaluateCutVerdict, formatBuyersLine, formatCutReply, formatSincePost, formatTrackRecord, volumeAbovePricePct } from "../cut.js";
 import type { CutVerdictInput } from "../cut.js";
 
 const NOW = Date.parse("2026-12-15T00:00:00.000Z");
@@ -339,6 +339,53 @@ describe("evaluateCutVerdict", () => {
     }));
     expect(res.verdict).toBe("farmer");
     expect(res.summary).toContain("Dev cashed out €9K in creator fees");
+  });
+});
+
+describe("formatSincePost", () => {
+  const sincePost = { underHour: false as const, priceAtPostUsd: 0.00031, soldUsd: 4100, claimedUsd: 2000, lowerBound: false };
+  const cut = {
+    sincePost, coin: { currentPriceUsd: 0.00012 }, vault: { launchedCoins: 1, scanCapped: false },
+    currency: "usd" as const, fxRate: 1, isCashbackCoin: false, isFeeShared: false,
+  };
+
+  it("formats the hourly move and both cashouts for a verified only launch", () => {
+    expect(formatSincePost(cut)).toBe("−61% ($0.00031 → $0.00012). Since then the dev sold $4.1K of this bag and claimed $2K in fees.");
+  });
+
+  it("marks both lower bounds and scopes claims across launches on an incomplete scan", () => {
+    expect(formatSincePost({ ...cut, vault: { launchedCoins: 1, scanCapped: true },
+      sincePost: { ...sincePost, priceAtPostUsd: null, lowerBound: true } }))
+      .toBe("Since then the dev sold ≥$4.1K of this bag and claimed ≥$2K in fees (all launches).");
+  });
+
+  it("shows just the known activity and converts it to the chosen currency", () => {
+    expect(formatSincePost({ ...cut, currency: "eur", fxRate: 0.9, vault: { launchedCoins: 2, scanCapped: false },
+      sincePost: { ...sincePost, soldUsd: 0, priceAtPostUsd: null } }))
+      .toBe("Since then the dev claimed €1.8K in fees (all launches).");
+    expect(formatSincePost({ ...cut, sincePost: { ...sincePost, claimedUsd: null, priceAtPostUsd: null } }))
+      .toBe("Since then the dev sold $4.1K of this bag.");
+  });
+
+  it("distinguishes confirmed inactivity from incomplete or unavailable history", () => {
+    const none = { ...sincePost, priceAtPostUsd: null, soldUsd: 0, claimedUsd: 0 };
+    expect(formatSincePost({ ...cut, sincePost: none })).toBe("The dev hasn't sold or claimed since.");
+    expect(formatSincePost({ ...cut, sincePost: { ...none, lowerBound: true } })).toBeNull();
+    expect(formatSincePost({ ...cut, sincePost: { ...none, soldUsd: null } })).toBeNull();
+  });
+
+  it("omits absent context and shows no numbers in the first hour", () => {
+    expect(formatSincePost({ ...cut, sincePost: null })).toBeNull();
+    expect(formatSincePost({ ...cut, sincePost: { underHour: true } })).toBe("Posted under an hour ago.");
+  });
+
+  it("can show a gain without scan data and copies only the change", () => {
+    const since = { ...cut, sincePost: { ...sincePost, soldUsd: null, claimedUsd: null, priceAtPostUsd: 0.00008 } };
+    expect(formatSincePost(since)).toBe("+50% ($0.00008 → $0.00012).");
+    expect(formatSincePost({ ...since, sincePost: { ...since.sincePost, priceAtPostUsd: 0.0000092 } }))
+      .toBe("+1,204% ($0.0000092 → $0.00012).");
+    expect(formatCutReply({ mint: "mint", summary: "Summary", verdictLabel: "Mixed signals", since }))
+      .toContain("Since this post: +50%. Check:");
   });
 });
 

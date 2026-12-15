@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getPostAddress, observeTimeline, scanRoot } from "../content/detector";
+import { getPostedAt, getPostAddress, observeTimeline, scanRoot } from "../content/detector";
 
 const address = "So11111111111111111111111111111111111111112";
 const smartCallMint = "8H6ab2dcyzsVskP3LK6q5eQrX9q7N2eVW2bvivxapump";
@@ -13,6 +13,33 @@ function tweet(html: string) {
 afterEach(() => {
   document.body.replaceChildren();
   vi.useRealTimers();
+});
+
+describe("post timestamps", () => {
+  it("uses the outer time permalink's snowflake even when quotes and other status links come first", () => {
+    const id = (1700000000999n - 1288834974657n) << 22n;
+    document.body.innerHTML = `<article data-testid="tweet">
+      <a href="/x/status/${id + 9000000000n}">Other link</a>
+      <article data-testid="tweet"><a href="/q/status/${id + 9000000000n}"><time>quoted</time></a></article>
+      <div role="link"><time datetime="2024-01-01T00:00:00Z">quote</time></div>
+      <div data-testid="tweetText"><a id="target">$BONK</a></div>
+      <a role="link" href="https://x.com/outer/status/${id}?s=20"><time datetime="2025-01-01T00:00:00Z">outer</time></a>
+    </article>`;
+    expect(getPostedAt(document.querySelector("#target")!)).toBe(1700000000);
+    expect(getPostedAt(document.querySelector("article article a")!)).toBe(1700000000);
+  });
+
+  it("falls back to the outer datetime and ignores quotes when it is unavailable", () => {
+    document.body.innerHTML = `<article data-testid="tweet">
+      <div data-testid="quoteTweet"><time datetime="2024-01-01T00:00:00Z"></time></div>
+      <a href="/x/status/bad"><time id="outer" datetime="2023-11-14T22:13:20.650Z"></time></a>
+      <div data-testid="tweetText"><a id="target">$BONK</a></div>
+    </article>`;
+    const target = document.querySelector("#target")!;
+    expect(getPostedAt(target)).toBe(1700000000);
+    document.querySelector("#outer")!.remove();
+    expect(getPostedAt(target)).toBeNull();
+  });
 });
 
 describe("timeline detection", () => {
@@ -124,7 +151,7 @@ describe("timeline detection", () => {
       vi.advanceTimersByTime(219);
       expect(opened).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
-      expect(opened).toHaveBeenCalledWith({ element: target, kind: "cashtag", query: "BONK", postAddress: null });
+      expect(opened).toHaveBeenCalledWith({ element: target, kind: "cashtag", query: "BONK", postAddress: null, postedAt: null });
       target.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
       vi.advanceTimersByTime(179);
       expect(closed).not.toHaveBeenCalled();
@@ -163,7 +190,7 @@ describe("timeline detection", () => {
       const tap = new MouseEvent("click", { bubbles: true, cancelable: true });
       target.dispatchEvent(tap);
       expect(tap.defaultPrevented).toBe(true);
-      expect(opened).toHaveBeenCalledWith({ element: target, kind: "cashtag", query: "BONK", postAddress: null });
+      expect(opened).toHaveBeenCalledWith({ element: target, kind: "cashtag", query: "BONK", postAddress: null, postedAt: null });
 
       target.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
       vi.advanceTimersByTime(300);

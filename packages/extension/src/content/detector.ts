@@ -5,8 +5,10 @@ export interface HoverTarget {
   kind: "cashtag" | "address";
   query: string;
   postAddress: string | null;
+  postedAt: number | null;
 }
 
+const tweetArticle = 'article[data-testid="tweet"]';
 const tweetText = '[data-testid="tweetText"]';
 const cashtagLinks = 'a[href*="/search?q="], [data-testid="tweetText"] a';
 const targetSelector = '[data-hover-target][data-hover-query]';
@@ -131,9 +133,30 @@ export function getPostAddress(triggerEl: Element): string | null {
     if (inText) return inText;
   }
 
-  const tweet = triggerEl.closest('article[data-testid="tweet"]');
+  const tweet = triggerEl.closest(tweetArticle);
   if (!tweet) return null;
   return scanForAddress(tweet, el => isOtherCashtag(el) || (ownText !== null && el.matches(tweetText)));
+}
+
+/** X shows a quote's own timestamp inside the outer article, sometimes before the post's footer. */
+export function getPostedAt(triggerEl: Element): number | null {
+  const article = triggerEl.closest(tweetArticle);
+  if (!article) return null;
+  const tweet = article.parentElement?.closest(tweetArticle) ?? article;
+  const valid = (sec: number) => sec >= Date.UTC(2020, 0, 1) / 1000 && sec <= Date.now() / 1000;
+  for (const time of tweet.querySelectorAll("time")) {
+    if (time.closest(tweetArticle) !== tweet ||
+        time.closest('div[role="link"], [data-testid="quoteTweet"], [data-testid="tweetText"]')) continue;
+    const href = time.closest("a")?.getAttribute("href");
+    const id = href?.match(/\/status\/(\d{1,20})(?:[/?#]|$)/)?.[1];
+    if (id) {
+      const sec = Number(((BigInt(id) >> 22n) + 1288834974657n) / 1000n);
+      if (valid(sec)) return sec;
+    }
+    const fallback = Math.floor(Date.parse(time.dateTime) / 1000);
+    if (valid(fallback)) return fallback;
+  }
+  return null;
 }
 
 export interface ObserveTimelineOptions {
@@ -203,7 +226,7 @@ export function observeTimeline(
     if (!element.isConnected || !query || (kind !== "cashtag" && kind !== "address")) return;
     open = true;
     pinned = pinOnOpen;
-    onHoverIntent({ element, query, kind, postAddress: getPostAddress(element) });
+    onHoverIntent({ element, query, kind, postAddress: getPostAddress(element), postedAt: getPostedAt(element) });
   }
 
   function enter(event: FocusEvent | PointerEvent) {

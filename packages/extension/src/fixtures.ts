@@ -102,7 +102,7 @@ export const newToken = solanaCard(NEW_TOKEN, "address", token({
 export const farmerToken = solanaCard(FARMER_MINT, "address", token({
   address: FARMER_MINT, name: "Ruggy Cat", symbol: "RUGGY", priceUsd: 0.000142, priceLocal: 0.000142, priceChange24h: -64.2,
   marketCapUsd: 142_000, marketCapLocal: 142_000, liquidityUsd: 24_500, liquidityLocal: 24_500, volume24hUsd: 84_000,
-  poolAgeDays: 6, top10HolderPct: 48.2,
+  poolAgeDays: 45, top10HolderPct: 48.2,
   security: security({ crossCheckStatus: "confirmed", gtVerified: false, gtScore: 32 }),
 }));
 
@@ -203,6 +203,7 @@ function makeCutFixture(
   opts: {
     graduated: boolean;
     ageHours: number;
+    sincePost?: CutData["sincePost"];
     estimatedFeesUsd: number;
     effectiveFeeBps: number;
     lifetimeVolumeUsd: number;
@@ -275,6 +276,7 @@ function makeCutFixture(
   });
   return {
     isPumpFun: true,
+    sincePost: opts.sincePost ?? null,
     mint,
     graduated: opts.graduated,
     creator,
@@ -339,7 +341,9 @@ function makeCutFixture(
 
 export const farmerCutFixture = makeCutFixture(FARMER_MINT, "2c7BvUSUXw1P2xdHuG6C2SeewPNJ5Q1Px6BSAimy4qQy", {
   graduated: true,
-  ageHours: 144,
+  ageHours: 45 * 24,
+  // Fictional 30-day example, like the rest of this offline fixture.
+  sincePost: { underHour: false, priceAtPostUsd: 0.000374, soldUsd: 4100, claimedUsd: 2000, lowerBound: true },
   estimatedFeesUsd: 41_200,
   effectiveFeeBps: 75,
   lifetimeVolumeUsd: 5_493_000,
@@ -454,6 +458,7 @@ export function cutFixture(mint: string): CutData {
   if (mint === NEW_TOKEN) return tooEarlyCutFixture;
   return {
     isPumpFun: false,
+    sincePost: null,
     mint,
     graduated: false,
     creator: null,

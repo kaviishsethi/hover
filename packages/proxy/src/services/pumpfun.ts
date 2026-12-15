@@ -4,7 +4,7 @@ import { PublicKey } from "@solana/web3.js";
 import { Cache } from "../cache.js";
 import { CoinGeckoClient, numeric } from "./coingecko.js";
 import type { OhlcvCandle, PoolAttributes, Resource } from "./coingecko.js";
-import { SolanaClient } from "./solana.js";
+import { SolanaClient, type Cashout } from "./solana.js";
 
 export const PUMP_PROGRAM_ID = new PublicKey("6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P");
 export const PUMP_AMM_PROGRAM_ID = new PublicKey("pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA");
@@ -206,8 +206,22 @@ function estimatePoolOhlcvFees(
 /** One tokens/multi call: within the documented cap on every plan tier. */
 const OTHER_LAUNCHES_CHECK_LIMIT = 30;
 
+interface CachedCut {
+  cut: CutData;
+  history?: {
+    launchedAt: number | null;
+    migratedAt: number | null;
+    curve: string | null;
+    swap: string | null;
+    oldestScannedAt: number | null;
+    claims?: Cashout[];
+    sales?: Cashout[];
+    cashoutsUsd: (events?: Cashout[], since?: number) => number | null;
+  };
+}
+
 export class CutService {
-  private readonly cache = new Cache<CutData>(300);
+  private readonly cache = new Cache<CachedCut>(300);
   private readonly feeConfigCache = new Cache<ParsedFeeConfig | null>(4);
 
   constructor(private readonly cg: CoinGeckoClient, private readonly solana: SolanaClient) {}
@@ -219,13 +233,32 @@ export class CutService {
     });
   }
 
-  getCut(mint: string, currency: CurrencyCode = "usd"): Promise<CutData> {
+  async getCut(mint: string, currency: CurrencyCode = "usd", since?: number): Promise<CutData> {
     const key = `${mint}:${currency}`;
-    return this.cache.getOrCompute(
+    const { cut, history } = await this.cache.getOrCompute(
       key,
-      data => (data.isPumpFun ? 120_000 : 600_000),
+      ({ cut }) => (cut.isPumpFun ? 120_000 : 600_000),
       () => this.computeCut(mint, currency),
     );
+    if (since === undefined || !history || history.launchedAt === null || since < history.launchedAt) return cut;
+    if (Date.now() / 1000 - since < 3600) return { ...cut, sincePost: { underHour: true } };
+
+    const { migratedAt, curve, swap, oldestScannedAt, cashoutsUsd, sales, claims } = history;
+    // A known swap pool without a migration time leaves the active pool uncertain.
+    const pool = migratedAt !== null && since >= migratedAt ? swap : curve;
+    let priceAtPostUsd: number | null = null;
+    if (pool && cut.coin.currentPriceUsd !== null) {
+      const res = await this.cg.getPoolOhlcvHour(pool, since).catch(() => null);
+      const candle = res?.data?.attributes?.ohlcv_list?.[0];
+      // The post's own hour, or in thin markets an earlier hour; accepted only within a day of the post.
+      if (candle && candle[0] <= since && since - candle[0] <= 86_400 && Number.isFinite(candle[4]) && candle[4] > 0) {
+        priceAtPostUsd = candle[4];
+      }
+    }
+    const lowerBound = cut.vault.scanCapped && (oldestScannedAt === null || since < oldestScannedAt);
+    const soldUsd = cashoutsUsd(sales, since);
+    const claimedUsd = cashoutsUsd(claims, since);
+    return { ...cut, sincePost: { underHour: false, priceAtPostUsd, soldUsd, claimedUsd, lowerBound } };
   }
 
   /**
@@ -259,7 +292,7 @@ export class CutService {
     return { total: others.length, checked: known.length, dead, noData: checked.length - known.length, recent };
   }
 
-  private async computeCut(mint: string, currency: CurrencyCode): Promise<CutData> {
+  private async computeCut(mint: string, currency: CurrencyCode): Promise<CachedCut> {
     const bcPda = deriveBondingCurvePda(mint).toBase58();
     const fetchedAt = new Date().toISOString();
     const bcAccount = await this.solana.getRawAccountInfo(bcPda);
@@ -268,8 +301,9 @@ export class CutService {
       : null;
 
     if (!parsed) {
-      return {
+      const cut: CutData = {
         isPumpFun: false,
+        sincePost: null,
         mint,
         graduated: false,
         creator: null,
@@ -311,6 +345,7 @@ export class CutService {
         fetchedAt,
         attribution: COINGECKO_ATTRIBUTION,
       };
+      return { cut };
     }
 
     const sharingPda = deriveSharingConfigPda(mint).toBase58();
@@ -358,7 +393,11 @@ export class CutService {
       ? (sharingAccount ? parseSharingConfigAdmin(sharingAccount.data) : null)
       : parsed.creator;
 
-    const pools = poolsRes?.data ?? [];
+    // A token can also appear as the quote asset on unrelated launches. OHLCV prices the base.
+    const pools = (poolsRes?.data ?? []).filter(pool => {
+      const base = pool.relationships?.base_token?.data?.id;
+      return !base || base === `solana_${mint}`;
+    });
     const pumpswapPool = pools.find(p => p.relationships?.dex?.data?.id === "pumpswap");
     const pumpFunPool = pools.find(p => p.relationships?.dex?.data?.id === "pump-fun");
     const fallbackPool = !pumpswapPool && !pumpFunPool ? pools[0] : undefined;
@@ -413,9 +452,17 @@ export class CutService {
     // walked away with); fall back to today's price only for days outside the available history.
     const solDaily = await solDailyPromise;
     let pricedAtToday = false;
-    const solToUsd = (byDay: Map<string, number>): number | null => {
+    const cashoutsUsd = (events?: Cashout[], since?: number): number | null => {
+      if (!events) return null;
       let usd = 0;
-      for (const [day, sol] of byDay) {
+      for (const { blockTime, sol, usdc } of events) {
+        if (since !== undefined) {
+          if (blockTime === null) return null;
+          if (blockTime < since) continue;
+        }
+        usd += usdc;
+        if (!sol) continue;
+        const day = blockTime === null ? "" : new Date(blockTime * 1000).toISOString().slice(0, 10);
         const dayPrice = solDaily.get(day);
         if (dayPrice !== undefined) usd += sol * dayPrice;
         else if (solUsd !== null) { usd += sol * solUsd; pricedAtToday = true; }
@@ -423,13 +470,10 @@ export class CutService {
       }
       return usd;
     };
-    const claimedSolUsd = fees ? solToUsd(fees.claimedSolByDay) : null;
-    const claimedUsd = fees && claimedSolUsd !== null ? claimedSolUsd + fees.claimedUsdc : null;
-
+    const claimedUsd = cashoutsUsd(fees?.claims);
     const soldSol = bag ? bag.soldSol : null;
     const soldUsdc = bag ? bag.soldUsdc : null;
-    const soldSolUsd = bag ? solToUsd(bag.soldSolByDay) : null;
-    const soldUsd = bag && soldSolUsd !== null ? soldSolUsd + bag.soldUsdc : null;
+    const soldUsd = cashoutsUsd(bag?.sales);
 
     // Per-coin estimated fees from CoinGecko daily OHLCV × Pump.fun FeeConfig tiers.
     const ammCandles = pumpswapOhlcv?.data?.attributes?.ohlcv_list ?? [];
@@ -564,8 +608,9 @@ export class CutService {
       : `https://www.geckoterminal.com/solana/tokens/${encodeURIComponent(mint)}`;
     const exampleClaimSig = fees?.exampleClaimSig ?? null;
 
-    return {
+    const cut: CutData = {
       isPumpFun: true,
+      sincePost: null,
       mint,
       graduated: parsed.complete,
       creator: creatorWallet,
@@ -625,5 +670,22 @@ export class CutService {
       fetchedAt,
       attribution: COINGECKO_ATTRIBUTION,
     };
+
+    // Keep the scan and pool metadata private and shared by every post about this mint.
+    const swapMs = Date.parse(pumpswapPool?.attributes.pool_created_at ?? "");
+    // A daily candle can begin hours before launch. Only trust it after that day.
+    const poolStart = oldestPoolMs === null ? null : Math.floor(oldestPoolMs / 1000);
+    const firstDayEnd = oldestCandleSec === null ? null : oldestCandleSec + 86_400;
+    const history = {
+      launchedAt: fees?.launchedMints.get(mint) ?? poolStart ?? firstDayEnd,
+      migratedAt: Number.isFinite(swapMs) ? Math.floor(swapMs / 1000) : null,
+      curve: pumpswapPool && !Number.isFinite(swapMs) ? null : pumpFunAddr,
+      swap: pumpswapAddr,
+      oldestScannedAt: fees?.oldestScannedAt ?? null,
+      claims: fees?.claims,
+      sales: bag?.sales,
+      cashoutsUsd,
+    };
+    return { cut, history };
   }
 }

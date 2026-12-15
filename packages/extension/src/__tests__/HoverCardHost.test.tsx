@@ -37,7 +37,7 @@ function services(wallets: WalletInfo[] = []) {
 
 function renderCard(state: HoverCardState, overrides: Partial<HoverCardHostProps> = {}) {
   const props: HoverCardHostProps = {
-    target: { element: document.createElement("a"), kind: "cashtag", query: "BONK" },
+    target: { postedAt: null, element: document.createElement("a"), kind: "cashtag", query: "BONK" },
     theme: "light",
     state,
     proxyUrl: "http://localhost:8787",
@@ -135,7 +135,7 @@ it("reports a cancelled wallet prompt and lets the user try again", async () => 
 });
 
 it("lists ambiguous candidates without guessing and inspects the one picked", () => {
-  const { props } = renderCard(ready(catAmbiguous), { target: { element: document.createElement("a"), kind: "cashtag", query: "CAT" } });
+  const { props } = renderCard(ready(catAmbiguous), { target: { postedAt: null, element: document.createElement("a"), kind: "cashtag", query: "CAT" } });
   expect(screen.getByRole("heading", { name: "Multiple tokens use $CAT" })).toBeTruthy();
   const rows = screen.getAllByRole("button", { name: /\$CAT ·/ });
   expect(rows).toHaveLength(4);
@@ -147,7 +147,7 @@ it("lists ambiguous candidates without guessing and inspects the one picked", ()
 });
 
 it("shows non-Solana tokens read-only, with Solana lookalikes", () => {
-  renderCard(ready(eth), { target: { element: document.createElement("a"), kind: "cashtag", query: "ETH" } });
+  renderCard(ready(eth), { target: { postedAt: null, element: document.createElement("a"), kind: "cashtag", query: "ETH" } });
   expect(screen.getByText("Ethereum · View only")).toBeTruthy();
   expect(screen.getByText("Not on Solana · View only")).toBeTruthy();
   expect(screen.getByRole("button", { name: /7 Solana lookalikes use \$ETH · CoinGecko #2/ })).toBeTruthy();
@@ -192,7 +192,7 @@ it("anchors the enter transform at the trigger and flips above near the bottom e
   vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(900, 700, 50, 18));
   vi.spyOn(window, "innerWidth", "get").mockReturnValue(1000);
   vi.spyOn(window, "innerHeight", "get").mockReturnValue(760);
-  renderCard({ status: "loading" }, { target: { element, kind: "cashtag", query: "BONK" } });
+  renderCard({ status: "loading" }, { target: { postedAt: null, element, kind: "cashtag", query: "BONK" } });
   const card = screen.getByRole("dialog");
   expect(card.dataset.placement).toBe("above");
   expect(card.style.transformOrigin).toBe("bottom right");
@@ -208,7 +208,7 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
   // Pump.fun Farmer renders chip, exact lower-bound summary, and expandable breakdown with links.
   rerender({
     state: ready(farmerToken),
-    target: { element: document.createElement("a"), kind: "address", query: FARMER_MINT },
+    target: { postedAt: null, element: document.createElement("a"), kind: "address", query: FARMER_MINT },
   });
   await act(async () => {});
   expect(screen.getByText("The Cut")).toBeTruthy();
@@ -234,7 +234,7 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
   // Pump.fun Builder (complete scan, no ≥) and Ghost verdicts render cleanly.
   rerender({
     state: ready(builderToken),
-    target: { element: document.createElement("a"), kind: "address", query: BUILDER_MINT },
+    target: { postedAt: null, element: document.createElement("a"), kind: "address", query: BUILDER_MINT },
   });
   await act(async () => {});
   expect(screen.getByText("Dev still holding")).toBeTruthy();
@@ -242,17 +242,32 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
 
   rerender({
     state: ready(ghostToken),
-    target: { element: document.createElement("a"), kind: "address", query: GHOST_MINT },
+    target: { postedAt: null, element: document.createElement("a"), kind: "address", query: GHOST_MINT },
   });
   await act(async () => {});
   expect(screen.getByText("Barely trading")).toBeTruthy();
+});
+
+it("requests and renders Since this post after Track record only for a dated post", async () => {
+  const svc = services();
+  const target = { element: document.createElement("a"), kind: "address" as const, query: FARMER_MINT, postedAt: 1794765600 };
+  const { rerender } = renderCard(ready(farmerToken), { services: svc, target });
+  const label = await screen.findByText("Since this post");
+  expect(svc.sendMock).toHaveBeenCalledWith({ type: "CUT", mint: FARMER_MINT, currency: "usd", postedAt: target.postedAt });
+  expect(label.parentElement?.previousElementSibling).toBe(screen.getByText("Track record").parentElement);
+  expect(label.parentElement?.textContent).toBe(
+    "Since this post −62% ($0.000374 → $0.000142). Since then the dev sold ≥$4.1K of this bag and claimed ≥$2K in fees (all launches).",
+  );
+  rerender({ target: { ...target, postedAt: null } });
+  await act(async () => {});
+  expect(screen.queryByText("Since this post")).toBeNull();
 });
 
 it("copies a plain-text reply receipt from The Cut with live status feedback", async () => {
   const writeText = vi.fn(async (_text: string) => {});
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   renderCard(ready(farmerToken), {
-    target: { element: document.createElement("a"), kind: "address", query: FARMER_MINT },
+    target: { postedAt: null, element: document.createElement("a"), kind: "address", query: FARMER_MINT },
   });
   await act(async () => {});
 

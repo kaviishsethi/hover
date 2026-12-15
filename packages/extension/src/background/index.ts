@@ -134,6 +134,7 @@ async function handle(message: BackgroundRequest): Promise<BackgroundResponse<un
       const url = new URL("/api/cut", settings.proxyUrl);
       url.search = new URLSearchParams({
         mint: message.mint, currency: message.currency ?? settings.currency,
+        ...(message.postedAt !== undefined ? { since: String(message.postedAt) } : {}),
       }).toString();
       return cutLookup(url);
     }

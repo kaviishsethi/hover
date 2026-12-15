@@ -281,6 +281,11 @@ describe("pump.fun PDAs and account decoding", () => {
     expect(summary.fees.claimedSol).toBeCloseTo(4.0, 6);
     expect(summary.fees.claimedUsdc).toBeCloseTo(500, 6);
     expect(summary.fees.claimCount).toBe(2);
+    expect(summary.fees.claims).toEqual([
+      { blockTime: 1797200000, sol: 4, usdc: 0 },
+      { blockTime: 1797200050, sol: 0, usdc: 500 },
+    ]);
+    expect(summary.fees.oldestScannedAt).toBe(1797100000);
     expect(summary.fees.exampleClaimSig).toBe("claimUsdcSig"); // $500 > 4 SOL * 100
     expect(summary.fees.scannedTxs).toBe(6);
 
@@ -289,6 +294,7 @@ describe("pump.fun PDAs and account decoding", () => {
     expect(bag.soldTokensRaw).toBe(30_000_000_000_000n);
     expect(bag.soldSol).toBeCloseTo(6.5, 6);
     expect(bag.sellCount).toBe(1);
+    expect(bag.sales).toEqual([{ blockTime: 1797150000, sol: 6.5, usdc: 0 }]);
     expect(bag.movedOutRaw).toBe(20_000_000_000_000n);
     expect(bag.movedOutCount).toBe(1);
   });
@@ -319,6 +325,8 @@ describe("pump.fun PDAs and account decoding", () => {
 describe("/api/cut route", () => {
   function mockUpstreams(opts: {
     pumpFun: boolean; helius: boolean; capped?: boolean; solHistory?: Record<string, number>;
+    hourOffset?: number;
+    curve?: boolean;
     topSellers?: { address: string; total_sell_usd: string }[];
     /** Adds create txs for LIVE_MINT + these mints to the creator's history; value = CoinGecko 24h volume (null = unknown to CoinGecko). */
     otherLaunches?: Record<string, number | null>;
@@ -409,6 +417,7 @@ describe("/api/cut route", () => {
       meta: { err: null, preBalances: [1_000_000_000], postBalances: [980_000_000] },
     }));
     let heliusCalls = 0;
+    const hourly: URL[] = [];
 
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
       const u = new URL(String(url));
@@ -516,8 +525,21 @@ describe("/api/cut route", () => {
               volume_usd: { h24: "50000" },
             },
             relationships: { dex: { data: { id: "pumpswap" } } },
-          }],
+          }, ...(opts.curve ? [{
+            attributes: { address: "Unrelated", pool_created_at: "2026-11-01T00:00:00Z" },
+            relationships: { dex: { data: { id: "pump-fun" } }, base_token: { data: { id: `solana_${PNUT_MINT}` } } },
+          }, {
+            attributes: { address: "Curve", pool_created_at: "2026-11-20T00:00:00Z" },
+            relationships: { dex: { data: { id: "pump-fun" } }, base_token: { data: { id: `solana_${LIVE_MINT}` } } },
+          }] : [])],
         });
+      }
+      if (path.endsWith("/ohlcv/hour")) {
+        hourly.push(u);
+        // CoinGecko returns the latest candle starting at or before before_timestamp.
+        const post = Number(u.searchParams.get("before_timestamp"));
+        const start = Math.floor(post / 3600) * 3600 + (opts.hourOffset ?? 0) * 3600;
+        return Response.json({ data: { attributes: { ohlcv_list: [[start, 1, 2, 0, 0.00025, 1000]] } } });
       }
       if (path.includes("/ohlcv/day")) {
         return Response.json({
@@ -538,13 +560,69 @@ describe("/api/cut route", () => {
       COINGECKO_API_TIER: "demo",
       ...(opts.helius ? { HELIUS_API_KEY: "test-key" } : {}),
     }));
-    return { app, getHeliusCalls: () => heliusCalls };
+    return { app, hourly, fetchMock, getHeliusCalls: () => heliusCalls };
   }
 
   it("validates query parameters", async () => {
     const { app } = mockUpstreams({ pumpFun: false, helius: false });
     expect((await app.request("/api/cut?mint=not-a-mint")).status).toBe(400);
     expect((await app.request(`/api/cut?mint=${NON_PUMP_MINT}&currency=xyz`)).status).toBe(400);
+    for (const since of ["", "abc", "17e8", "1577836799", "1700000000.5", String(Math.ceil(Date.now() / 1000) + 60)]) {
+      expect((await app.request(`/api/cut?mint=${LIVE_MINT}&since=${since}`)).status).toBe(400);
+    }
+  });
+
+  it("shares one cut across posts, filtering events at the exact second and valuing SOL on each day", async () => {
+    const day = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10);
+    const { app, hourly, fetchMock } = mockUpstreams({
+      pumpFun: true, helius: true, solHistory: { [day(1797200000)]: 100, [day(1797000000)]: 200 },
+    });
+    const url = `/api/cut?mint=${LIVE_MINT}`;
+    const post = async (since: number) => (await (await app.request(`${url}&since=${since}`)).json()).sincePost;
+    expect(await post(1797000000)).toEqual({
+      underHour: false, priceAtPostUsd: 0.00025, soldUsd: 2000, claimedUsd: 2000, lowerBound: false,
+    });
+    expect(hourly[0].pathname).toMatch(/\/pools\/Pool1+\/ohlcv\/hour$/);
+    expect(Object.fromEntries(hourly[0].searchParams)).toEqual({
+      aggregate: "1", before_timestamp: "1797000000", limit: "1", currency: "usd",
+    });
+    const calls = fetchMock.mock.calls.length;
+    expect(await post(1797000001)).toMatchObject({ soldUsd: 0, claimedUsd: 2000 });
+    expect(await post(1797200001)).toMatchObject({ soldUsd: 0, claimedUsd: 0 });
+    expect(await post(1797000000)).toMatchObject({ soldUsd: 2000 });
+    expect((await (await app.request(url)).json()).sincePost).toBeNull();
+    expect(fetchMock.mock.calls.length - calls).toBe(2);
+    expect(hourly).toHaveLength(3);
+  });
+
+  it("selects the mint's own curve before migration and PumpSwap from migration onward", async () => {
+    const { app, hourly } = mockUpstreams({ pumpFun: true, helius: true, curve: true });
+    const migration = Date.parse("2026-12-01T00:00:00Z") / 1000;
+    for (const since of [migration - 1, migration]) await app.request(`/api/cut?mint=${LIVE_MINT}&since=${since}`);
+    expect(hourly[0].pathname).toContain("/Curve/");
+    expect(hourly[1].pathname).toContain("/Pool111");
+  });
+
+  it("omits pre-launch posts and avoids fetching prices for new posts", async () => {
+    const { app, hourly } = mockUpstreams({ pumpFun: true, helius: true, otherLaunches: {} });
+    const post = async (since: number) => (await (await app.request(`/api/cut?mint=${LIVE_MINT}&since=${since}`)).json()).sincePost;
+    expect(await post(1796999999)).toBeNull();
+    expect(await post(Math.floor(Date.now() / 1000) - 60)).toEqual({ underHour: true });
+    expect(hourly).toHaveLength(0);
+  });
+
+  it.each([[1, null], [-25, null], [-23, 0.00025]] as const)("checks candle freshness for hour offset %i", async (hourOffset, price) => {
+    const { app } = mockUpstreams({ pumpFun: true, helius: true, hourOffset });
+    const res = await app.request(`/api/cut?mint=${LIVE_MINT}&since=1797000001`);
+    expect((await res.json()).sincePost).toMatchObject({ priceAtPostUsd: price, claimedUsd: 3000 });
+  });
+
+  it("marks only posts older than the oldest scanned transaction as lower bounds", async () => {
+    const { app } = mockUpstreams({ pumpFun: true, helius: true, capped: true });
+    for (const since of [1796799999, 1796800000]) {
+      const res = await app.request(`/api/cut?mint=${LIVE_MINT}&since=${since}`);
+      expect((await res.json()).sincePost.lowerBound).toBe(since < 1796800000);
+    }
   });
 
   it("returns isPumpFun: false for non-pump.fun tokens", async () => {

@@ -43,7 +43,7 @@ export interface PoolAttributes {
   price_change_percentage?: { h24?: Numeric };
   volume_usd?: { h24?: Numeric };
 }
-/** Daily OHLCV tuple: [unixTimestampSec, open, high, low, close, volumeUsd]. */
+/** OHLCV tuple: [unixTimestampSec, open, high, low, close, volumeUsd]. */
 export type OhlcvCandle = [number, number, number, number, number, number];
 export interface SearchCoin {
   id: string;
@@ -155,6 +155,15 @@ export class CoinGeckoClient {
   getPoolOhlcvDay(poolAddress: string) {
     return this.get<{ data?: { attributes?: { ohlcv_list?: OhlcvCandle[] } } }>(
       `${network}/pools/${encodeURIComponent(poolAddress)}/ohlcv/day?aggregate=1&limit=1000&currency=usd`,
+      [404],
+      300_000,
+    );
+  }
+
+  /** The hourly candle containing postSec: before_timestamp includes a candle that starts at it (checked live). */
+  getPoolOhlcvHour(poolAddress: string, postSec: number) {
+    return this.get<{ data?: { attributes?: { ohlcv_list?: OhlcvCandle[] } } }>(
+      `${network}/pools/${encodeURIComponent(poolAddress)}/ohlcv/hour?aggregate=1&before_timestamp=${postSec}&limit=1&currency=usd`,
       [404],
       300_000,
     );

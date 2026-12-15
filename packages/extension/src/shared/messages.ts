@@ -10,7 +10,7 @@ export interface ExtensionSettings {
 
 export type BackgroundRequest =
   | { type: "LOOKUP"; kind: "cashtag" | "address"; q: string; currency?: CurrencyCode; postAddress?: string }
-  | { type: "CUT"; mint: string; currency?: CurrencyCode }
+  | { type: "CUT"; mint: string; currency?: CurrencyCode; postedAt?: number }
   | { type: "SWAP_QUOTE"; request: SwapQuoteRequest }
   | { type: "SWAP_BUILD"; request: SwapBuildRequest }
   | { type: "HEALTH_CHECK" }

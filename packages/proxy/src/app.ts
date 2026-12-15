@@ -117,10 +117,14 @@ export function createApp<E extends { Bindings: object } = { Bindings: RuntimeCo
   app.get("/api/cut", async c => {
     const mint = c.req.query("mint");
     const currency = c.req.query("currency") ?? "usd";
-    if (!mint || !isValidSolanaAddress(mint) || !SUPPORTED_CURRENCIES.some(({ code }) => code === currency)) {
+    const rawSince = c.req.query("since");
+    const since = rawSince === undefined ? undefined : /^\d+$/.test(rawSince) ? Number(rawSince) : NaN;
+    if (!mint || !isValidSolanaAddress(mint) ||
+        (since !== undefined && (!Number.isInteger(since) || since < Date.UTC(2020, 0, 1) / 1000 || since > Date.now() / 1000)) ||
+        !SUPPORTED_CURRENCIES.some(({ code }) => code === currency)) {
       return c.json({ message: "Invalid cut query" }, 400);
     }
-    return c.json(await services(c.env).cut.getCut(mint, currency as CurrencyCode));
+    return c.json(await services(c.env).cut.getCut(mint, currency as CurrencyCode, since));
   });
 
   app.get("/api/swap/quote", async c => {

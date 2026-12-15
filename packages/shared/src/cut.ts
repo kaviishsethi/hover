@@ -1,5 +1,5 @@
 import { formatCurrency } from "./format.js";
-import type { CurrencyCode, CutVerdict, CutVerdictLabel, FactStatus } from "./types.js";
+import type { CurrencyCode, CutData, CutVerdict, CutVerdictLabel, FactStatus } from "./types.js";
 
 /**
  * Thresholds for "The Cut" verdict on pump.fun coins.
@@ -97,19 +97,24 @@ export interface CutReplyInput {
   receiptUrl?: string;
   /** Buyer line shown under the summary on the card (formatBuyersLine). */
   buyers?: string | null;
+  since?: PostPrices;
 }
 
 /**
  * Formats a concise plain-text receipt users can paste under a post on X.
  * Reuses the exact Cut summary string shown on the card so it never claims more than the card does.
  */
-export function formatCutReply({ symbol, mint, summary, verdictLabel, receiptUrl, buyers }: CutReplyInput): string {
+export function formatCutReply({ symbol, mint, summary, verdictLabel, receiptUrl, buyers, since }: CutReplyInput): string {
   const cleanSymbol = symbol?.trim().replace(/^\$/, "").toUpperCase();
   const prefix = cleanSymbol ? `$${cleanSymbol}, The Cut:` : "The Cut:";
   const body = summary.trim();
   const detail = body ? `${body} → ${verdictLabel}.` : `${verdictLabel}.`;
   const buyerPart = buyers ? ` ${buyers.split(". ")[0].replace(/\.$/, "")}.` : "";
-  return `${prefix} ${detail}${buyerPart} ${receiptUrl ? `Receipt: ${receiptUrl}` : `Check: https://solscan.io/token/${mint}`}`;
+  const change = since && postChange(since);
+  const postPart = change ? ` Since this post: ${change}.` : "";
+  const link = receiptUrl ? `Receipt: ${receiptUrl}` : `Check: https://solscan.io/token/${mint}`;
+  const reply = `${prefix} ${detail}${buyerPart}${postPart} ${link}`;
+  return change && reply.length > 280 ? `${prefix} ${detail}${postPart} ${link}` : reply;
 }
 
 function formatMoney(usd: number, currency: CurrencyCode, fxRate: number): string {
@@ -144,12 +149,20 @@ function exactCashedOutUsd(input: CutVerdictInput): number | null {
   return (feeUsd ?? 0) + (bagUsd ?? 0);
 }
 
+function onlyLaunch(
+  coin: Pick<CutData, "isCashbackCoin" | "isFeeShared">,
+  launchedCoins: number | null | undefined,
+  scanCapped = false,
+): boolean {
+  return !coin.isCashbackCoin && !coin.isFeeShared && launchedCoins === 1 && !scanCapped;
+}
+
 /**
  * What the verdict may pin on this coin: its bag sales, plus fee claims only when this is the dev's only
  * launch (creator fees are pooled across every coin the dev earns from).
  */
 function coinCashedOutUsd(input: CutVerdictInput): number | null {
-  const feesAreThisCoins = !input.isCashbackCoin && !input.isFeeShared && input.launchedCoins === 1 && !input.scanCapped;
+  const feesAreThisCoins = onlyLaunch(input, input.launchedCoins, input.scanCapped);
   const feeUsd = feesAreThisCoins ? input.claimedUsd : null;
   const bagUsd = input.soldUsd ?? null;
   if (feeUsd === null && bagUsd === null) return null;
@@ -383,6 +396,46 @@ export function formatBuyersLine(volumeAboveNowPct: number | null, lifetimeVolum
   const pct = Math.round(volumeAboveNowPct);
   if (pct >= 50) return `≈${pct}% of all trading happened above today's price. Anyone who bought then and still holds is down.`;
   return `Only ≈${pct}% of all trading happened above today's price. Most trading happened below it, so those buyers are up if they still hold.`;
+}
+
+type PostPrices = {
+  sincePost: CutData["sincePost"];
+  coin: Pick<CutData["coin"], "currentPriceUsd">;
+};
+
+function postChange({ sincePost, coin }: PostPrices): string | null {
+  if (!sincePost || sincePost.underHour) return null;
+  const before = sincePost.priceAtPostUsd;
+  const now = coin.currentPriceUsd;
+  if (before === null || before <= 0 || now === null || now < 0) return null;
+  const pct = Math.round((now / before - 1) * 100);
+  return Number.isFinite(pct) ? `${pct < 0 ? "−" : pct > 0 ? "+" : ""}${Math.abs(pct).toLocaleString("en-US")}%` : null;
+}
+
+/** One post's hourly price comparison and timestamped creator activity, when known. */
+export function formatSincePost(cut: PostPrices & Pick<CutData, "currency" | "fxRate" | "isCashbackCoin" | "isFeeShared"> & {
+  vault: Pick<CutData["vault"], "launchedCoins" | "scanCapped">;
+}): string | null {
+  const { sincePost, coin, vault, currency, fxRate } = cut;
+  if (!sincePost) return null;
+  if (sincePost.underHour) return "Posted under an hour ago.";
+
+  const { priceAtPostUsd, soldUsd, claimedUsd, lowerBound } = sincePost;
+  const change = postChange(cut);
+  const price = (usd: number) => formatCurrency(usd * fxRate, currency);
+  const parts: string[] = [];
+  if (change) parts.push(`${change} (${price(priceAtPostUsd!)} → ${price(coin.currentPriceUsd!)}).`);
+
+  const amount = (usd: number) => `${lowerBound ? "≥" : ""}${formatMoney(usd, currency, fxRate)}`;
+  const actions: string[] = [];
+  if (soldUsd !== null && soldUsd > 0) actions.push(`sold ${amount(soldUsd)} of this bag`);
+  if (claimedUsd !== null && claimedUsd > 0) {
+    const scope = onlyLaunch(cut, vault.launchedCoins, vault.scanCapped) ? "" : " (all launches)";
+    actions.push(`claimed ${amount(claimedUsd)} in fees${scope}`);
+  }
+  if (actions.length) parts.push(`Since then the dev ${actions.join(" and ")}.`);
+  else if (soldUsd === 0 && claimedUsd === 0 && !lowerBound) parts.push("The dev hasn't sold or claimed since.");
+  return parts.join(" ") || null;
 }
 
 /** Plain-English track record of the dev's other launches (CoinGecko 24h volume), or null when there are none. */

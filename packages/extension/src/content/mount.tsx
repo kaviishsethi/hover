@@ -53,7 +53,7 @@ export function mountHover({ services, watchSettings, openOnClick = false }: Mou
   function render() {
     reactRoot.render(active && timeline ? <HoverCardHost
       key={openId}
-      target={active}
+      target={previous ? { ...active, postedAt: null } : active}
       theme={theme}
       state={state}
       proxyUrl={proxyUrl}

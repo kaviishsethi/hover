@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { COINGECKO_ATTRIBUTION, formatBuyersLine, formatCurrency, formatCutReply, formatTrackRecord, formatPercent, truncateAddress } from "@app/shared";
+import { COINGECKO_ATTRIBUTION, formatBuyersLine, formatCurrency, formatCutReply, formatSincePost, formatTrackRecord, formatPercent, truncateAddress } from "@app/shared";
 import type { AlternateToken, CutData, FactStatus, PlainFact, TokenCardData, VerdictKind } from "@app/shared";
 import { HoverMark } from "../shared/HoverMark";
 import type { HoverTarget } from "./detector";
@@ -16,7 +16,7 @@ export type HoverCardState =
   | { status: "ready"; data: TokenCardData };
 
 export interface HoverCardHostProps {
-  target: Pick<HoverTarget, "element" | "kind" | "query">;
+  target: Pick<HoverTarget, "element" | "kind" | "query" | "postedAt">;
   theme: XTheme;
   state: HoverCardState;
   proxyUrl: string;
@@ -139,7 +139,7 @@ function position(rect: DOMRect, placement: "above" | "below") {
   return { style, origin };
 }
 
-function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddress, pin }:
+function CardBody({ data, target, proxyUrl, services = extensionServices, onInspectAddress, pin }:
   HoverCardHostProps & { data: TokenCardData; pin: (pinned: boolean) => void }) {
   const [swapOpen, setSwapOpen] = useState(false);
   const actionRef = useRef<HTMLDivElement>(null);
@@ -159,7 +159,7 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     return () => pinRef.current(false);
   }, [swapOpen]);
 
-  const cut = solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} proxyUrl={proxyUrl} onInspect={onInspectAddress} />;
+  const cut = solanaToken && <TheCut mint={solanaToken} postedAt={target.postedAt} symbol={token?.symbol ?? null} currency={data.currency} services={services} proxyUrl={proxyUrl} onInspect={onInspectAddress} />;
   const cutFirst = data.verdict !== "copycat";
   return <>
     {token && <TokenRow data={data} />}
@@ -325,7 +325,8 @@ function formatExactTake(
   return `${prefix}${formatSol(s)}${usd !== null && s > 0 ? ` (${money(usd)})` : ""}`;
 }
 
-function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
+function TheCut({ mint, postedAt, symbol, currency, services, proxyUrl, onInspect }: {
+  postedAt: number | null;
   mint: string;
   symbol: string | null;
   currency: TokenCardData["currency"];
@@ -341,7 +342,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
     let active = true;
     setState({ status: "loading" });
     setOpen(false);
-    void services.send({ type: "CUT", mint, currency }).then(response => {
+    void services.send({ type: "CUT", mint, currency, postedAt: postedAt ?? undefined }).then(response => {
       if (!active) return;
       if (response.ok && response.data.isPumpFun) setState({ status: "ready", cut: response.data });
       else setState({ status: "hidden" });
@@ -349,7 +350,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
       if (active) setState({ status: "hidden" });
     });
     return () => { active = false; };
-  }, [mint, currency, services]);
+  }, [mint, currency, postedAt, services]);
 
   if (state.status === "hidden") return null;
 
@@ -376,6 +377,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
     usd === null ? "—" : formatCurrency(usd * fxRate, cut.currency, { compact: true });
   const buyers = formatBuyersLine(coin.volumeAboveNowPct, coin.lifetimeVolumeUsd);
   const trackRecord = formatTrackRecord(vault.otherLaunches, vault.scanCapped);
+  const sincePost = postedAt !== null ? formatSincePost(cut) : null;
 
   return (
     <div className="section">
@@ -389,6 +391,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
         <p className="cut-summary num">{cut.summary}</p>
         {buyers && <p className="cut-buyers num"><span className="cut-buyers-label">Buyers</span> {buyers}</p>}
         {trackRecord && <p className="cut-buyers num"><span className="cut-buyers-label">Track record</span> {trackRecord}</p>}
+        {sincePost && <p className="cut-buyers num"><span className="cut-buyers-label">Since this post</span> {sincePost}</p>}
         <div className="cut-actions">
           <button
             type="button"
@@ -408,6 +411,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl, onInspect }: {
               summary: cut.summary,
               verdictLabel: cut.verdictLabel,
               buyers,
+              since: sincePost ? cut : undefined,
               // Only a public (https) proxy can serve a receipt page other people can open.
               receiptUrl: proxyUrl.startsWith("https://") ? `${proxyUrl}/?mint=${encodeURIComponent(mint)}` : undefined,
             }))}

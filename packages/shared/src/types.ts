@@ -161,6 +161,14 @@ export interface CutData {
   summary: string;
   /** Short plain-English reasons supporting the verdict. */
   reasons: string[];
+  /** Null amounts mean unavailable. The price is an hourly close, activity uses transaction seconds. */
+  sincePost: { underHour: true } | {
+    underHour: false;
+    priceAtPostUsd: number | null;
+    soldUsd: number | null;
+    claimedUsd: number | null;
+    lowerBound: boolean;
+  } | null;
   /** Creator-wide exact on-chain fee totals (shared across all coins by this creator). */
   vault: {
     bondingCurveVault: string | null;

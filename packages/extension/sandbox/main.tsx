@@ -64,7 +64,7 @@ const liveSend = (async (request: BackgroundRequest) => {
   switch (request.type) {
     case "GET_SETTINGS": return { ok: true, data: settings };
     case "LOOKUP": return proxyFetch(`/api/lookup?${query({ kind: request.kind, q: request.q, currency: "usd", postAddress: request.postAddress })}`);
-    case "CUT": return proxyFetch(`/api/cut?${query({ mint: request.mint, currency: request.currency ?? "usd" })}`);
+    case "CUT": return proxyFetch(`/api/cut?${query({ mint: request.mint, currency: request.currency ?? "usd", since: request.postedAt })}`);
     case "SWAP_QUOTE": return proxyFetch(`/api/swap/quote?${query({ ...request.request })}`);
     case "SWAP_BUILD": return proxyFetch("/api/swap/build", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request.request),
@@ -85,7 +85,10 @@ const offlineSend = (async (request: BackgroundRequest) => {
     }
     case "CUT": {
       await delay(250);
-      return { ok: true, data: cutFixture(request.mint) };
+      const cut = cutFixture(request.mint);
+      const sincePost = !cut.isPumpFun || request.postedAt === undefined ? null
+        : Date.now() / 1000 - request.postedAt < 3600 ? { underHour: true } : cut.sincePost;
+      return { ok: true, data: { ...cut, sincePost } };
     }
     case "SWAP_QUOTE": {
       await delay(300);
@@ -131,6 +134,21 @@ function syncExampleMints() {
     }
     for (const el of feed.querySelectorAll<HTMLElement>(`[data-hover-query="${from}"]`)) el.dataset.hoverQuery = to;
   }
+}
+
+// Encode the same instant in the mock status ID and the datetime fallback.
+function stampPost(time: HTMLTimeElement, ms: number) {
+  time.dateTime = new Date(ms).toISOString();
+  const link = time.closest("a")!;
+  link.href = `/demo/status/${(BigInt(ms) - 1288834974657n) << 22n}`;
+  link.addEventListener("click", event => event.preventDefault());
+}
+
+const loadedAt = Date.now();
+for (const time of document.querySelectorAll<HTMLTimeElement>(".who time")) {
+  const age = time.textContent!;
+  const unit = age.endsWith("d") ? 86_400 : age.endsWith("h") ? 3600 : 60;
+  stampPost(time, loadedAt - parseInt(age, 10) * unit * 1000);
 }
 
 syncExampleMints();
@@ -256,7 +274,13 @@ form?.addEventListener("submit", event => {
   const name = document.createElement("b");
   name.textContent = "You";
   const handle = document.createElement("span");
-  handle.textContent = "@you · now";
+  handle.textContent = "@you · ";
+  const link = document.createElement("a");
+  const time = document.createElement("time");
+  time.textContent = "now";
+  link.append(time);
+  handle.append(link);
+  stampPost(time, Date.now());
   who.append(name, handle);
   body.append(who, tweetText);
   article.append(avatar, body);
