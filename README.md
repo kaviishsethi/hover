@@ -10,7 +10,9 @@
 
 <p align="center">Chrome extension (Manifest V3) · CoinGecko API · Solana · Built for the Consumer Apps track of <i>Long Tail: a CoinGecko API Hackathon on Solana</i></p>
 
-<p align="center"><img src="docs/images/the-cut.png" width="720" alt="Hover on a live pump.fun coin: the dev cashed out $128.39K ($80.91K fees from their only launch + $47.48K selling this bag), the coin is down 75% from peak, labelled Cashed out as it fell, with the reasons and onchain breakdown open"></p>
+<p align="center"><img src="docs/images/the-cut.png" width="560" alt="Hover on a real post on X: hovering $CBUCKS opens a card labelled Cashed out as it fell. The coin's dev cashed out $128.39K ($80.91K fees from their only launch + $47.48K selling this bag), the coin is 75% below its peak, about 70% of trading happened above today's price, and since this post the price is down 53% while the dev claimed $44.49K in fees"></p>
+
+<p align="center"><sub>A real post on X, Nov 11, with live data. The Cut is about the coin's creator wallet, not the person posting.</sub></p>
 
 ---
 
@@ -92,7 +94,7 @@ Query parameters on the demo page (`/` or `packages/extension/sandbox-dist/index
 
 ## Screenshots
 
-The top screenshot is **The Cut** on live mainnet data (Dec 15). It shows what the dev cashed out, the label and why, the Buyers line, and the breakdown.
+The top screenshot is **The Cut** on a real X post, from the demo video (live mainnet data, Dec 15). It shows what the dev cashed out, the label, the Buyers line and Since this post.
 
 | Copycat warning (Lights Out) | Established token + Buy $10 (Light) |
 |---|---|
