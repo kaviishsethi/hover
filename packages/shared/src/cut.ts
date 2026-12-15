@@ -68,7 +68,7 @@ export interface CutVerdictInput {
   scannedTxs?: number;
   /** Coins the creator launched itself (null/undefined when unknown); names the scope of creator-wide fees. */
   launchedCoins?: number | null;
-  /** USD sold (CoinGecko top traders) by wallets that received this coin directly from the creator. */
+  /** USD sold (CoinGecko top traders) by wallets that received this coin directly from the creator. Shown as context; never counted as the dev's cashout. */
   linkedSoldUsd?: number | null;
   linkedWalletCount?: number;
   devCurrentHoldingPct: number | null;
@@ -137,8 +137,8 @@ function exactCashedOutUsd(input: CutVerdictInput): number | null {
   const feeUsd = input.isCashbackCoin ? null : input.claimedUsd;
   const bagUsd = input.soldUsd ?? null;
   if (feeUsd === null && bagUsd === null) return null;
-  // Tokens the dev handed to other wallets and those wallets sold count toward the dev's take for the verdict.
-  return (feeUsd ?? 0) + (bagUsd ?? 0) + (input.linkedSoldUsd ?? 0);
+  // Sales by wallets the dev sent tokens to stay out: those wallets may be team, KOLs or buyers, not the dev.
+  return (feeUsd ?? 0) + (bagUsd ?? 0);
 }
 
 /** Fee claims are creator-wide: say which coins that covers when the creator's own launches are known. */
@@ -290,9 +290,7 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
       reasons.push(
         exactUsd === null
           ? `~${usd(feeSignalUsd)} est. creator fees on this coin (line: ${feeLine})`
-          : (input.linkedSoldUsd ?? 0) >= 1
-            ? `Cashed out ${usd(exactUsd)} incl. ${usd(input.linkedSoldUsd!)} sold by wallets the dev sent tokens to (line: ${feeLine})`
-            : `Cashed out ${usd(exactUsd)} onchain (line: ${feeLine})`,
+          : `Cashed out ${usd(exactUsd)} onchain (line: ${feeLine})`,
       );
     }
     if (dumpedBag) {

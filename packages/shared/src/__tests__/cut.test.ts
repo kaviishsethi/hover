@@ -59,17 +59,18 @@ describe("evaluateCutVerdict", () => {
     ]);
   });
 
-  it("puts sales by wallets the dev sent tokens to in the headline and the Farmer reason", () => {
+  it("shows sales by wallets the dev sent tokens to as context, never as the dev's own cashout", () => {
     const res = evaluateCutVerdict(base({
       claimedSol: 2, claimedUsd: 300, soldSol: 0, soldUsd: 0,
       linkedSoldUsd: 104_600, linkedWalletCount: 1,
       devSoldPct: 30, devCurrentHoldingPct: 1.5, priceDropFromPeakPct: -75,
     }));
-    expect(res.verdict).toBe("farmer");
+    // $300 of the dev's own cashout is under the $500 line, and those wallets may not be the dev's.
+    expect(res.verdict).not.toBe("farmer");
     expect(res.summary).toBe(
       "Dev cashed out $300.00 in creator fees (all their coins) · $104.6K sold by a wallet the dev sent tokens to · −75% from peak",
     );
-    expect(res.reasons[0]).toBe("Cashed out $104.9K incl. $104.6K sold by wallets the dev sent tokens to (line: $500)");
+    expect(res.reasons.join(" ")).not.toContain("sent tokens");
   });
 
   it("omits ≥ on the headline when the creator history scan is complete", () => {
