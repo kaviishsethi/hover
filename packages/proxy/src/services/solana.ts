@@ -137,8 +137,8 @@ export interface CreatorFeeSummary {
   scannedTxs: number;
   /** Mints touched by the creator during this scan (used to safely serve 0-activity cache hits). */
   touchedMints: Set<string>;
-  /** Mints this wallet launched itself on pump.fun (create / create_v2 it paid for) within the scan. */
-  launchedMints: Set<string>;
+  /** Mints this wallet launched itself on pump.fun (create / create_v2 it paid for) within the scan, newest first → launch blockTime. */
+  launchedMints: Map<string, number | null>;
 }
 
 export interface CreatorBagSummary {
@@ -369,7 +369,7 @@ export function summarizeCreatorHistory(
   let bestClaimScore = -1;
 
   const touchedMints = new Set<string>();
-  const launchedMints = new Set<string>();
+  const launchedMints = new Map<string, number | null>();
   const bags = new Map<string, {
     acquiredRaw: bigint;
     soldTokensRaw: bigint;
@@ -418,7 +418,7 @@ export function summarizeCreatorHistory(
     const ixs = txAllInstructions(tx);
     for (const ix of ixs) {
       const launched = matchPumpCreateInstruction(ix, creator);
-      if (launched) launchedMints.add(launched);
+      if (launched && !launchedMints.has(launched)) launchedMints.set(launched, tx.blockTime ?? null);
     }
     const tokenDeltas = ownerTokenDeltas(tx, creator);
     const solDelta = creatorSolAndWsolDelta(tx, creator, tokenDeltas);

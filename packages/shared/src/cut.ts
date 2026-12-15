@@ -377,3 +377,23 @@ export function formatBuyersLine(volumeAboveNowPct: number | null, lifetimeVolum
   if (pct >= 50) return `≈${pct}% of all trading happened above today's price. Anyone who bought then and still holds is down.`;
   return `Only ≈${pct}% of all trading happened above today's price. Most trading happened below it, so those buyers are up if they still hold.`;
 }
+
+/** Plain-English track record of the dev's other launches (CoinGecko 24h volume), or null when there are none. */
+export function formatTrackRecord(other: { total: number; checked: number; dead: number } | null, scanCapped = false): string | null {
+  if (!other || other.total === 0) return null;
+  const { total, checked, dead } = other;
+  const launched = `Launched ${total}${scanCapped ? "+" : ""} other coin${total === 1 && !scanCapped ? "" : "s"}`;
+  if (checked === 0) return `${launched}, ${total === 1 ? "under a day old" : total === 2 && !scanCapped ? "both under a day old" : "all under a day old"}.`;
+  const line = ` (under ${formatCurrency(CUT_THRESHOLDS.GHOST_VOL_24H_USD, "usd", { compact: true })} traded in 24h)`;
+  let tail: string;
+  if (checked === total && !scanCapped) {
+    if (total === 1) tail = dead ? `It is dead${line}` : "It is still trading";
+    else if (dead === 0) tail = "None is dead";
+    else if (dead === checked) tail = `${checked === 2 ? "Both" : "All"} are dead${line}`;
+    else tail = `${dead} of them ${dead === 1 ? "is" : "are"} dead${line}`;
+  } else {
+    const count = dead === 0 ? "none is" : dead === checked ? "all are" : `${dead} ${dead === 1 ? "is" : "are"}`;
+    tail = `Of the latest ${checked} over a day old, ${count} dead${dead ? line : ""}`;
+  }
+  return `${launched}. ${tail}.`;
+}

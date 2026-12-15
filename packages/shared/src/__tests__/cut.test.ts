@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUT_THRESHOLDS, evaluateCutVerdict, formatBuyersLine, formatCutReply, volumeAbovePricePct } from "../cut.js";
+import { CUT_THRESHOLDS, evaluateCutVerdict, formatBuyersLine, formatCutReply, formatTrackRecord, volumeAbovePricePct } from "../cut.js";
 import type { CutVerdictInput } from "../cut.js";
 
 const NOW = Date.parse("2026-12-15T00:00:00.000Z");
@@ -431,5 +431,20 @@ describe("formatBuyersLine", () => {
     expect(formatBuyersLine(34, 250_000)).toBe("Only ≈34% of all trading happened above today's price. Most trading happened below it, so those buyers are up if they still hold.");
     expect(formatBuyersLine(90, 1_000)).toBeNull();
     expect(formatBuyersLine(null, 250_000)).toBeNull();
+  });
+});
+
+describe("formatTrackRecord", () => {
+  it("leads with how many coins the dev launched, then how many of the day-old ones are dead", () => {
+    const dead = "(under $1K traded in 24h)";
+    expect(formatTrackRecord({ total: 8, checked: 8, dead: 7 })).toBe(`Launched 8 other coins. 7 of them are dead ${dead}.`);
+    expect(formatTrackRecord({ total: 2, checked: 2, dead: 2 })).toBe(`Launched 2 other coins. Both are dead ${dead}.`);
+    expect(formatTrackRecord({ total: 3, checked: 3, dead: 0 })).toBe("Launched 3 other coins. None is dead.");
+    expect(formatTrackRecord({ total: 1, checked: 1, dead: 1 })).toBe(`Launched 1 other coin. It is dead ${dead}.`);
+    expect(formatTrackRecord({ total: 1, checked: 1, dead: 0 })).toBe("Launched 1 other coin. It is still trading.");
+    expect(formatTrackRecord({ total: 120, checked: 30, dead: 25 }, true)).toBe(`Launched 120+ other coins. Of the latest 30 over a day old, 25 are dead ${dead}.`);
+    expect(formatTrackRecord({ total: 6, checked: 4, dead: 0 })).toBe("Launched 6 other coins. Of the latest 4 over a day old, none is dead.");
+    expect(formatTrackRecord({ total: 3, checked: 0, dead: 0 })).toBe("Launched 3 other coins, all under a day old.");
+    expect(formatTrackRecord(null)).toBeNull();
   });
 });

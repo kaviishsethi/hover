@@ -312,7 +312,7 @@ describe("pump.fun PDAs and account decoding", () => {
       // someone else paid for this launch
       launch("otherSig", "LZWUE3kB7TBkZt5aUfVvG6afoqZzWkttX", [USDC, ...filler.slice(0, 4), OTHER_WALLET, sysvar, sysvar]),
     ], LIVE_CREATOR, false);
-    expect([...summary.fees.launchedMints].sort()).toEqual([LIVE_MINT, PNUT_MINT].sort());
+    expect([...summary.fees.launchedMints.keys()].sort()).toEqual([LIVE_MINT, PNUT_MINT].sort());
   });
 });
 
@@ -320,6 +320,8 @@ describe("/api/cut route", () => {
   function mockUpstreams(opts: {
     pumpFun: boolean; helius: boolean; capped?: boolean; solHistory?: Record<string, number>;
     topSellers?: { address: string; total_sell_usd: string }[];
+    /** Adds create txs for LIVE_MINT + these mints to the creator's history; value = CoinGecko 24h volume (null = unknown to CoinGecko). */
+    otherLaunches?: Record<string, number | null>;
   }) {
     const bcPda = deriveBondingCurvePda(LIVE_MINT).toBase58();
     const bcVault = deriveCreatorVaultPda(LIVE_CREATOR).toBase58();
@@ -394,6 +396,18 @@ describe("/api/cut route", () => {
     };
 
     const allTxs = [claimTx, transferTx, sellTx, buyTx];
+    // create_v2 (user = account 5) paid by the creator, from pump-public-docs idl/pump.json.
+    const launchTxs: RpcTransaction[] = [LIVE_MINT, ...Object.keys(opts.otherLaunches ?? {})].filter(() => opts.otherLaunches).map((launched, i) => ({
+      blockTime: 1797000000 - i,
+      transaction: {
+        signatures: [`launchSig${i}`],
+        message: {
+          accountKeys: [LIVE_CREATOR],
+          instructions: [{ programId: PUMP_PROGRAM_ID.toBase58(), accounts: [launched, "a", "b", "c", "d", LIVE_CREATOR, "e", "f"], data: "LZWUE3kB7TBkZt5aUfVvG6afoqZzWkttX" }],
+        },
+      },
+      meta: { err: null, preBalances: [1_000_000_000], postBalances: [980_000_000] },
+    }));
     let heliusCalls = 0;
 
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
@@ -455,7 +469,7 @@ describe("/api/cut route", () => {
               // Simulate a creator with > 10 pages of history.
               return Response.json({ result: { data: pageToken ? [] : allTxs, paginationToken: `tok-${heliusCalls}` } });
             }
-            if (!pageToken) return Response.json({ result: { data: [claimTx, transferTx], paginationToken: "page2" } });
+            if (!pageToken) return Response.json({ result: { data: [...launchTxs, claimTx, transferTx], paginationToken: "page2" } });
             return Response.json({ result: { data: [sellTx, buyTx], paginationToken: null } });
           }
           return Response.json({ result: { data: [], paginationToken: null } });
@@ -471,6 +485,12 @@ describe("/api/cut route", () => {
 
       const path = u.pathname.replace(/^\/api\/v3/, "");
       if (path === "/simple/price") return Response.json({ "usd-coin": { usd: 1 }, solana: { usd: 150 } });
+      if (path.includes("/tokens/multi/") && opts.otherLaunches) {
+        const asked = decodeURIComponent(path.split("/tokens/multi/")[1]).split(",");
+        const data = asked.filter(a => opts.otherLaunches![a] != null)
+          .map(a => ({ id: `solana_${a}`, attributes: { address: a, volume_usd: { h24: String(opts.otherLaunches![a]) } } }));
+        return Response.json({ data });
+      }
       if (path.endsWith(`/tokens/${LIVE_MINT}/top_traders`) && opts.topSellers) {
         return Response.json({ data: { attributes: { traders: opts.topSellers } } });
       }
@@ -601,6 +621,17 @@ describe("/api/cut route", () => {
     expect(body.summary).toBe(
       "Dev cashed out $4.5K: $3K fees (all their coins) + $1.5K selling this bag · $2.5K sold by a wallet the dev sent tokens to · −93% from peak",
     );
+  });
+
+  it("names the dev's launches and counts the dead ones from CoinGecko 24h volume", async () => {
+    const { app } = mockUpstreams({
+      pumpFun: true, helius: true,
+      otherLaunches: { [PNUT_MINT]: 50_000, [OTHER_WALLET]: null },
+    });
+    const body = await (await app.request(`/api/cut?mint=${LIVE_MINT}`)).json();
+    expect(body.vault.launchedCoins).toBe(3);
+    expect(body.vault.otherLaunches).toEqual({ total: 2, checked: 2, dead: 1 });
+    expect(body.summary).toContain("$3K fees (all 3 of their launches)");
   });
 
   it("marks the headline with ≥ when creator history pagination hits the page cap", async () => {

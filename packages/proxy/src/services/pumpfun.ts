@@ -1,4 +1,4 @@
-import { COINGECKO_ATTRIBUTION, evaluateCutVerdict, volumeAbovePricePct } from "@app/shared";
+import { COINGECKO_ATTRIBUTION, CUT_THRESHOLDS, evaluateCutVerdict, volumeAbovePricePct } from "@app/shared";
 import type { CurrencyCode, CutData } from "@app/shared";
 import { PublicKey } from "@solana/web3.js";
 import { Cache } from "../cache.js";
@@ -203,6 +203,9 @@ function estimatePoolOhlcvFees(
   return { feesUsd, volumeUsd, weightedBps };
 }
 
+/** One tokens/multi call: within the documented cap on every plan tier. */
+const OTHER_LAUNCHES_CHECK_LIMIT = 30;
+
 export class CutService {
   private readonly cache = new Cache<CutData>(300);
   private readonly feeConfigCache = new Cache<ParsedFeeConfig | null>(4);
@@ -223,6 +226,28 @@ export class CutService {
       data => (data.isPumpFun ? 120_000 : 600_000),
       () => this.computeCut(mint, currency),
     );
+  }
+
+  /**
+   * The dev's other pump.fun launches (newest first, from the creator scan). Those over a day old (the
+   * verdict's MIN_AGE_HOURS) are checked in one CoinGecko tokens/multi call. Dead = under the Ghost line
+   * of 24h volume, or no CoinGecko market at all (tokens/multi omits addresses it doesn't know).
+   * Null when there are no other launches or CoinGecko fails.
+   */
+  private async checkOtherLaunches(launchedMints: Map<string, number | null>, mint: string): Promise<CutData["vault"]["otherLaunches"]> {
+    const others = [...launchedMints].filter(([m]) => m !== mint);
+    if (others.length === 0) return null;
+    const dayAgoSec = Date.now() / 1000 - CUT_THRESHOLDS.MIN_AGE_HOURS * 3600;
+    const checked = others
+      .filter(([, launchedAt]) => launchedAt !== null && launchedAt <= dayAgoSec)
+      .slice(0, OTHER_LAUNCHES_CHECK_LIMIT)
+      .map(([m]) => m);
+    if (checked.length === 0) return { total: others.length, checked: 0, dead: 0 };
+    const res = await this.cg.getSolanaTokensMulti(checked).catch(() => null);
+    if (!res) return null;
+    const volumeByMint = new Map((res.data ?? []).map(t => [t.attributes.address ?? t.id?.replace(/^solana_/, "") ?? "", numeric(t.attributes.volume_usd?.h24) ?? 0]));
+    const dead = checked.filter(m => (volumeByMint.get(m) ?? 0) < CUT_THRESHOLDS.GHOST_VOL_24H_USD).length;
+    return { total: others.length, checked: checked.length, dead };
   }
 
   private async computeCut(mint: string, currency: CurrencyCode): Promise<CutData> {
@@ -251,7 +276,7 @@ export class CutService {
           unclaimedSol: null, unclaimedUsdc: null, unclaimedUsd: null,
           claimedSol: null, claimedUsdc: null, claimedUsd: null,
           claimCount: 0, lastClaimAt: null, exampleClaimSig: null,
-          scanCapped: false, scannedTxs: 0, launchedCoins: null,
+          scanCapped: false, scannedTxs: 0, launchedCoins: null, otherLaunches: null,
         },
         coin: {
           estimatedFeesUsd: null, effectiveFeeBps: null,
@@ -480,6 +505,7 @@ export class CutService {
     const scanCapped = fees?.scanCapped ?? false;
     const scannedTxs = fees?.scannedTxs ?? 0;
     const launchedCoins = fees?.launchedMints.has(mint) ? fees.launchedMints.size : null;
+    const otherLaunches = await this.checkOtherLaunches(fees?.launchedMints ?? new Map(), mint);
 
     // Wallets that received this coin straight from the creator (onchain), matched against CoinGecko's
     // top 50 sellers of the coin: catches a dev selling through other wallets instead of their own.
@@ -548,6 +574,7 @@ export class CutService {
         scanCapped,
         scannedTxs,
         launchedCoins,
+        otherLaunches,
       },
       coin: {
         estimatedFeesUsd,

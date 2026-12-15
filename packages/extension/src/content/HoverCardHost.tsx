@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { COINGECKO_ATTRIBUTION, formatBuyersLine, formatCurrency, formatCutReply, formatPercent, truncateAddress } from "@app/shared";
+import { COINGECKO_ATTRIBUTION, formatBuyersLine, formatCurrency, formatCutReply, formatTrackRecord, formatPercent, truncateAddress } from "@app/shared";
 import type { AlternateToken, CutData, FactStatus, PlainFact, TokenCardData, VerdictKind } from "@app/shared";
 import { HoverMark } from "../shared/HoverMark";
 import type { HoverTarget } from "./detector";
@@ -357,6 +357,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
   const money = (usd: number | null) =>
     usd === null ? "—" : formatCurrency(usd * fxRate, cut.currency, { compact: true });
   const buyers = formatBuyersLine(coin.volumeAboveNowPct, coin.lifetimeVolumeUsd);
+  const trackRecord = formatTrackRecord(vault.otherLaunches, vault.scanCapped);
 
   return (
     <div className="section">
@@ -369,6 +370,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
         </div>
         <p className="cut-summary num">{cut.summary}</p>
         {buyers && <p className="cut-buyers num"><span className="cut-buyers-label">Buyers</span> {buyers}</p>}
+        {trackRecord && <p className="cut-buyers num"><span className="cut-buyers-label">Track record</span> {trackRecord}</p>}
         <div className="cut-actions">
           <button
             type="button"
@@ -491,6 +493,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
               {" "}SOL is valued at CoinGecko's SOL price on the day of each cashout
               {cut.solPricing === "mixed" ? " (today's price where that history is unavailable)" : ""}.
               {devBag.linkedSoldUsd !== null ? " Wallets the dev sent tokens to are matched onchain; their sales come from CoinGecko's top 50 sellers of this coin." : ""}
+              {trackRecord ? " Other launches are the coins this dev wallet created on pump.fun; their 24h volume comes from CoinGecko." : ""}
               {buyers ? " The buyer line uses CoinGecko daily candles from every pool; a day that crosses today's price is split evenly across its range." : ""}
               {" "}Per-coin fees are estimated from CoinGecko daily volume.
             </p>
