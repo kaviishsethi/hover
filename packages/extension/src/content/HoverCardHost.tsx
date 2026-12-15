@@ -494,7 +494,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
               {cut.solPricing === "mixed" ? " (today's price where that history is unavailable)" : ""}.
               {devBag.linkedSoldUsd !== null ? " Wallets the dev sent tokens to are matched onchain; their sales come from CoinGecko's top 50 sellers of this coin." : ""}
               {trackRecord ? " Other launches are the coins this dev wallet created on pump.fun; their 24h volume comes from CoinGecko." : ""}
-              {buyers ? " The buyer line uses CoinGecko daily candles from every pool; a day that crosses today's price is split evenly across its range." : ""}
+              {buyers ? " The buyer line uses CoinGecko daily candles from the coin's pump.fun and PumpSwap pools; a day that crosses today's price is split evenly across its range." : ""}
               {" "}Per-coin fees are estimated from CoinGecko daily volume.
             </p>
             <p className="pill" data-tone="neutral"><span className="dot" />Solana RPC + CoinGecko</p>

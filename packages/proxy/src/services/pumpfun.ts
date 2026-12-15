@@ -231,7 +231,7 @@ export class CutService {
   /**
    * The dev's other pump.fun launches (newest first, from the creator scan). Those over a day old (the
    * verdict's MIN_AGE_HOURS) are checked in one CoinGecko tokens/multi call. Dead = under the Ghost line
-   * of 24h volume, or no CoinGecko market at all (tokens/multi omits addresses it doesn't know).
+   * of 24h volume; tokens/multi omits addresses it doesn't know, and those are counted as no data.
    * Null when there are no other launches or CoinGecko fails.
    */
   private async checkOtherLaunches(launchedMints: Map<string, number | null>, mint: string): Promise<CutData["vault"]["otherLaunches"]> {
@@ -242,12 +242,13 @@ export class CutService {
       .filter(([, launchedAt]) => launchedAt !== null && launchedAt <= dayAgoSec)
       .slice(0, OTHER_LAUNCHES_CHECK_LIMIT)
       .map(([m]) => m);
-    if (checked.length === 0) return { total: others.length, checked: 0, dead: 0 };
+    if (checked.length === 0) return { total: others.length, checked: 0, dead: 0, noData: 0 };
     const res = await this.cg.getSolanaTokensMulti(checked).catch(() => null);
     if (!res) return null;
-    const volumeByMint = new Map((res.data ?? []).map(t => [t.attributes.address ?? t.id?.replace(/^solana_/, "") ?? "", numeric(t.attributes.volume_usd?.h24) ?? 0]));
-    const dead = checked.filter(m => (volumeByMint.get(m) ?? 0) < CUT_THRESHOLDS.GHOST_VOL_24H_USD).length;
-    return { total: others.length, checked: checked.length, dead };
+    const volumeByMint = new Map((res.data ?? []).map(t => [t.attributes.address ?? t.id?.replace(/^solana_/, "") ?? "", numeric(t.attributes.volume_usd?.h24)]));
+    const known = checked.filter(m => volumeByMint.get(m) != null);
+    const dead = known.filter(m => volumeByMint.get(m)! < CUT_THRESHOLDS.GHOST_VOL_24H_USD).length;
+    return { total: others.length, checked: known.length, dead, noData: checked.length - known.length };
   }
 
   private async computeCut(mint: string, currency: CurrencyCode): Promise<CutData> {
@@ -461,8 +462,9 @@ export class CutService {
         oldestCandleSec = oldestCandleSec === null ? ts : Math.min(oldestCandleSec, ts);
       }
     }
-    if (currentPriceUsd !== null && currentPriceUsd > 0) {
-      peakPriceUsd = peakPriceUsd === null ? currentPriceUsd : Math.max(peakPriceUsd, currentPriceUsd);
+    // Without candles there is no history to measure a drop against; leave the peak unknown.
+    if (peakPriceUsd !== null && currentPriceUsd !== null && currentPriceUsd > 0) {
+      peakPriceUsd = Math.max(peakPriceUsd, currentPriceUsd);
     }
 
     const priceDropFromPeakPct = peakPriceUsd !== null && peakPriceUsd > 0 && currentPriceUsd !== null
@@ -491,13 +493,15 @@ export class CutService {
     const launchBuyPct = bag !== null && totalBagRaw > 0n && totalSupplyRaw > 0n
       ? (Number(totalBagRaw) / Number(totalSupplyRaw)) * 100
       : null;
-    let soldPct: number | null = null;
+    const pctOfBag = (raw: bigint) => Math.max(0, Math.min(100, (Number(raw) / Number(totalBagRaw)) * 100));
+    // Left the dev wallet (sold or moved), for Builder's "kept" check; sold = market sales only, for Farmer.
+    let exitedPct: number | null = null;
     if (bag !== null && totalBagRaw > 0n && currentRaw !== null) {
-      const diff = totalBagRaw > currentRaw ? totalBagRaw - currentRaw : 0n;
-      soldPct = Math.max(0, Math.min(100, (Number(diff) / Number(totalBagRaw)) * 100));
+      exitedPct = pctOfBag(totalBagRaw > currentRaw ? totalBagRaw - currentRaw : 0n);
     } else if (bag !== null && totalBagRaw > 0n && exitedRaw > 0n) {
-      soldPct = Math.max(0, Math.min(100, (Number(exitedRaw) / Number(totalBagRaw)) * 100));
+      exitedPct = pctOfBag(exitedRaw);
     }
+    const soldPct = bag !== null && totalBagRaw > 0n ? pctOfBag(soldTokensRaw) : null;
     const movedOutPct = bag !== null && totalSupplyRaw > 0n
       ? (Number(movedOutRaw) / Number(totalSupplyRaw)) * 100
       : null;
@@ -541,6 +545,7 @@ export class CutService {
       linkedWalletCount: linkedWallets.length,
       devCurrentHoldingPct: currentHoldingPct,
       devSoldPct: soldPct,
+      devExitedPct: exitedPct,
       currency,
       fxRate,
     });

@@ -178,8 +178,8 @@ export interface CutData {
     scannedTxs: number;
     /** Coins the creator wallet launched itself on pump.fun within the scan; null when this coin's launch isn't among them. */
     launchedCoins: number | null;
-    /** The dev's other launches: total, how many over a day old were checked on CoinGecko (latest 30 at most), and how many of those are dead. */
-    otherLaunches: { total: number; checked: number; dead: number } | null;
+    /** The dev's other launches: total; of the latest 30 over a day old, how many CoinGecko has data for (checked), how many of those are dead, and how many it has no data for. */
+    otherLaunches: { total: number; checked: number; dead: number; noData: number } | null;
   };
   /** Per-coin estimated fees & market history from CoinGecko OHLCV × Pump.fun fee tiers. */
   coin: {

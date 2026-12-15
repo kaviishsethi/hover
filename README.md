@@ -43,7 +43,7 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 | What those amounts were worth in dollars | CoinGecko: SOL price on the day of each cashout |
 | Sold by wallets the dev sent tokens to | Solana finds the wallets; CoinGecko `top_traders` says what they sold |
 | Drop from peak, and the verdict's volume lines | CoinGecko: daily candles and 24h volume |
-| **Buyers** line | CoinGecko: daily candles across every pool |
+| **Buyers** line | CoinGecko: daily candles from the coin's pump.fun and PumpSwap pools |
 | **Track record** line | Solana finds the dev's launches; CoinGecko says which are dead |
 
 ---
@@ -55,7 +55,7 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 **Locally in 60 seconds** (Node.js 22+ and npm; no API key needed):
 
 ```bash
-git clone <repo-url> hover && cd hover && npm install && npm run demo
+git clone https://github.com/kaviishsethi/readout.git hover && cd hover && npm install && npm run demo
 ```
 
 Open **`http://localhost:8787`** — hover (or tap on mobile) any `$TICKER` or Solana mint, or paste your own into the bar at the top. Without `COINGECKO_API_KEY`, it opens with offline sample data; add a free CoinGecko Demo (or Pro) key to `.env.local` and restart for live mainnet data:
@@ -63,6 +63,8 @@ Open **`http://localhost:8787`** — hover (or tap on mobile) any `$TICKER` or S
 ```bash
 cp .env.example .env.local   # set COINGECKO_API_KEY=<your key>
 ```
+
+For the full Cut, also set `HELIUS_API_KEY` (a free Helius key works). With it Hover scans up to 1,000 of the dev wallet's transactions. Without it, public RPC stops after the latest 20, and totals show as lower bounds (`≥`).
 
 **Install the Chrome extension on x.com:**
 
@@ -169,7 +171,7 @@ The headline line of **The Cut** is built from **exact on-chain facts**, plus Co
   - **Lower bounds vs. complete scans:** if the creator-history scan reaches the creator's first transaction, totals are shown as exact (`Dev cashed out 284 SOL...`). If it hits the page cap (1,000 txs on Helius, 20 fetched txs on public RPC) or time budget, totals are prefixed with **`≥`** and the breakdown reports `Scanned last N txs (≥)`. Hover never extrapolates.
 - **Wallets the dev sent tokens to (headline when present):** the wallets come from the creator's own transfers onchain; what they sold comes from CoinGecko's `top_traders` (top 50 sellers). This is CoinGecko-reported, not an onchain sum, so the breakdown says so and links each wallet on Solscan. Wallets outside the top 50 are not counted, so it can only understate.
 - **Exact (on-chain, breakdown):** `Unclaimed in vaults` (bonding-curve PDA lamports minus rent + PumpSwap WSOL and USDC vault ATAs) and current creator token holding %.
-- **Approximate (shown with `≈`): the Buyers line.** Share of lifetime USD volume, across every pool's CoinGecko daily candles, that traded above today's price. A day whose range crosses today's price is split evenly across that range. It is hidden under $5K lifetime volume. It never claims buyers lost money, only that anyone who bought above today's price and still holds is down.
+- **Approximate (shown with `≈`): the Buyers line.** Share of lifetime USD volume, from CoinGecko daily candles on the coin's pump.fun and PumpSwap pools, that traded above today's price. A day whose range crosses today's price is split evenly across that range. It is hidden under $5K lifetime volume. It never claims buyers lost money, only that anyone who bought above today's price and still holds is down.
 - **Estimated (breakdown only, visibly labelled `est.`):** `Fees this coin generated (est.)` multiplies each CoinGecko daily OHLCV candle's volume on the coin's `pump-fun` and canonical `pumpswap` pools by the matching on-chain Pump.fun `FeeConfig` creator-fee tier for that day's market cap. It provides per-coin context in the breakdown (never the headline), and pre-May-2025 Raydium-migrated coins and cashback coins never have creator fees fabricated.
 
 ### 3. Wallet confirmation, Jupiter Swap v1, and Solana Actions / Blinks

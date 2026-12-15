@@ -218,7 +218,7 @@ function makeCutFixture(
     scanCapped?: boolean;
     scannedTxs?: number;
     launchedCoins?: number;
-    otherLaunches?: { total: number; checked: number; dead: number };
+    otherLaunches?: { total: number; checked: number; dead: number; noData: number };
     currentHoldingPct: number;
     launchBuyPct: number;
     soldPct: number;
@@ -322,8 +322,9 @@ function makeCutFixture(
       linkedWallets: linked,
     },
     links: {
-      creatorSolscanUrl: `https://solscan.io/account/${creator}`,
-      exampleClaimSolscanUrl: exampleClaimSig ? `https://solscan.io/tx/${exampleClaimSig}` : null,
+      // Sample data: never link made-up activity to a real wallet or a fake signature.
+      creatorSolscanUrl: null,
+      exampleClaimSolscanUrl: null,
       bondingCurveSolscanUrl: `https://solscan.io/account/${mint}`,
       coingeckoUrl: `https://www.geckoterminal.com/solana/tokens/${mint}`,
     },
@@ -348,11 +349,10 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
   unclaimedSol: 4.8,
   claimCount: 19,
   lastClaimAt: "2026-12-14T21:10:00.000Z",
-  exampleClaimSig: "5SampleFarmerClaimTx111111111111111111111111111111111111111111111111111111111111111111",
   scanCapped: true,
   scannedTxs: 1000,
   launchedCoins: 9,
-  otherLaunches: { total: 8, checked: 8, dead: 7 },
+  otherLaunches: { total: 8, checked: 8, dead: 7, noData: 0 },
   currentHoldingPct: 0,
   launchBuyPct: 6.4,
   soldPct: 100,
@@ -378,7 +378,6 @@ export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZm
   unclaimedSol: 7.4,
   claimCount: 4,
   lastClaimAt: "2026-12-12T16:00:00.000Z",
-  exampleClaimSig: "4SampleBuilderClaimTx11111111111111111111111111111111111111111111111111111111111111111",
   scanCapped: false,
   scannedTxs: 38,
   launchedCoins: 1,
@@ -404,7 +403,6 @@ export const ghostCutFixture = makeCutFixture(GHOST_MINT, "9nEqaUcb16sQ3Tn1psbkW
   unclaimedSol: 0.04,
   claimCount: 1,
   lastClaimAt: "2026-11-26T10:00:00.000Z",
-  exampleClaimSig: "3SampleGhostClaimTx1111111111111111111111111111111111111111111111111111111111111111111",
   scanCapped: false,
   scannedTxs: 14,
   currentHoldingPct: 1.2,

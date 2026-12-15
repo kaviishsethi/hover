@@ -6,10 +6,10 @@ import type { CurrencyCode, CutVerdict, CutVerdictLabel, FactStatus } from "./ty
  *
  * - Under `MIN_AGE_HOURS` (24h) or missing core signals → **Too early** (never guess).
  * - **Farmer**: price dropped at least 70% from peak (`FARMER_DROP_PCT`) while the dev cashed
- *   out meaningful on-chain value (`FARMER_FEES_USD` exact realized fees + bag sales when
- *   available, falling back to estimated fees only if on-chain scan is unavailable) OR exited
- *   ≥80% of their launch bag (`FARMER_SOLD_PCT`). Also triggers when the dev both exited ≥80%
- *   AND cashed out ≥$500 while price is down ≥50% (`FARMER_DUMP_AND_FEE_DROP_PCT`).
+ *   out ≥$500 from this coin onchain (`FARMER_FEES_USD`: its bag sales, plus fee claims only when
+ *   it is the dev's only launch) OR sold ≥80% of their launch bag on the market (`FARMER_SOLD_PCT`).
+ *   Also triggers when the dev did both while price is down ≥50% (`FARMER_DUMP_AND_FEE_DROP_PCT`).
+ *   Estimates, creator-wide fees and other wallets' sales never trigger it.
  * - **Ghost**: 24h trading volume is below `$1,000` (`GHOST_VOL_24H_USD`). Claim activity is not
  *   used here: creator fee claims are creator-wide across all their coins.
  * - **Builder**: coin is still alive (24h volume ≥ `$5,000`, drop not worse than `-80%`) AND
@@ -72,7 +72,10 @@ export interface CutVerdictInput {
   linkedSoldUsd?: number | null;
   linkedWalletCount?: number;
   devCurrentHoldingPct: number | null;
+  /** Share of the launch bag the dev sold on the market (transfers to other wallets excluded). */
   devSoldPct: number | null;
+  /** Share of the launch bag that left the dev wallet: sold or moved to other wallets. Builder's "kept" check; falls back to devSoldPct. */
+  devExitedPct?: number | null;
   currency?: CurrencyCode;
   fxRate?: number;
 }
@@ -138,6 +141,18 @@ function exactCashedOutUsd(input: CutVerdictInput): number | null {
   const bagUsd = input.soldUsd ?? null;
   if (feeUsd === null && bagUsd === null) return null;
   // Sales by wallets the dev sent tokens to stay out: those wallets may be team, KOLs or buyers, not the dev.
+  return (feeUsd ?? 0) + (bagUsd ?? 0);
+}
+
+/**
+ * What the verdict may pin on this coin: its bag sales, plus fee claims only when this is the dev's only
+ * launch (creator fees are pooled across every coin the dev earns from).
+ */
+function coinCashedOutUsd(input: CutVerdictInput): number | null {
+  const feesAreThisCoins = !input.isCashbackCoin && !input.isFeeShared && input.launchedCoins === 1 && !input.scanCapped;
+  const feeUsd = feesAreThisCoins ? input.claimedUsd : null;
+  const bagUsd = input.soldUsd ?? null;
+  if (feeUsd === null && bagUsd === null) return null;
   return (feeUsd ?? 0) + (bagUsd ?? 0);
 }
 
@@ -270,11 +285,8 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
     return finish("too-early", input, reasons);
   }
 
-  const exactUsd = exactCashedOutUsd(input);
-  const feeSignalUsd = exactUsd !== null
-    ? exactUsd
-    : (input.isCashbackCoin ? 0 : (input.estimatedFeesUsd ?? 0));
-  const tookMeaningfulFees = feeSignalUsd >= CUT_THRESHOLDS.FARMER_FEES_USD;
+  const coinUsd = coinCashedOutUsd(input);
+  const tookMeaningfulFees = coinUsd !== null && coinUsd >= CUT_THRESHOLDS.FARMER_FEES_USD;
   const dumpedBag = input.devSoldPct !== null && input.devSoldPct >= CUT_THRESHOLDS.FARMER_SOLD_PCT;
   const collapsed = input.priceDropFromPeakPct !== null && input.priceDropFromPeakPct <= CUT_THRESHOLDS.FARMER_DROP_PCT;
   const heavyDrop = input.priceDropFromPeakPct !== null && input.priceDropFromPeakPct <= CUT_THRESHOLDS.FARMER_DUMP_AND_FEE_DROP_PCT;
@@ -287,11 +299,7 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
     const usd = (v: number) => formatMoney(v, input.currency ?? "usd", input.fxRate ?? 1);
     const feeLine = usd(CUT_THRESHOLDS.FARMER_FEES_USD).replace(/\.00$/, "");
     if (tookMeaningfulFees) {
-      reasons.push(
-        exactUsd === null
-          ? `~${usd(feeSignalUsd)} est. creator fees on this coin (line: ${feeLine})`
-          : `Cashed out ${usd(exactUsd)} onchain (line: ${feeLine})`,
-      );
+      reasons.push(`Cashed out ${usd(coinUsd!)} from this coin onchain (line: ${feeLine})`);
     }
     if (dumpedBag) {
       reasons.push(`Sold ${Math.round(input.devSoldPct!)}% of launch bag (line: ${CUT_THRESHOLDS.FARMER_SOLD_PCT}%)`);
@@ -311,15 +319,16 @@ export function evaluateCutVerdict(input: CutVerdictInput): CutVerdictResult {
 
   const alive = input.volume24hUsd !== null && input.volume24hUsd >= CUT_THRESHOLDS.BUILDER_MIN_VOL_24H_USD;
   const notCollapsed = input.priceDropFromPeakPct === null || input.priceDropFromPeakPct > CUT_THRESHOLDS.BUILDER_MAX_DROP_PCT;
+  const exitedPct = input.devExitedPct ?? input.devSoldPct;
   const devStillHolds =
-    (input.devSoldPct !== null && input.devSoldPct <= CUT_THRESHOLDS.BUILDER_MAX_SOLD_PCT) ||
-    (input.devSoldPct === null && input.devCurrentHoldingPct !== null &&
+    (exitedPct !== null && exitedPct <= CUT_THRESHOLDS.BUILDER_MAX_SOLD_PCT) ||
+    (exitedPct === null && input.devCurrentHoldingPct !== null &&
       input.devCurrentHoldingPct >= CUT_THRESHOLDS.BUILDER_MIN_HOLDING_PCT);
 
   if (alive && notCollapsed && devStillHolds) {
     reasons.push(`24h volume over ${formatMoney(CUT_THRESHOLDS.BUILDER_MIN_VOL_24H_USD, input.currency ?? "usd", input.fxRate ?? 1)}`);
-    if (input.devSoldPct !== null) {
-      reasons.push(`Kept ${Math.round(100 - input.devSoldPct)}% of launch bag (line: ${100 - CUT_THRESHOLDS.BUILDER_MAX_SOLD_PCT}%)`);
+    if (exitedPct !== null) {
+      reasons.push(`Kept ${Math.round(100 - exitedPct)}% of launch bag (line: ${100 - CUT_THRESHOLDS.BUILDER_MAX_SOLD_PCT}%)`);
     } else if (input.devCurrentHoldingPct !== null) {
       reasons.push(`Still holds ${input.devCurrentHoldingPct.toFixed(1)}% of supply`);
     }
@@ -377,11 +386,19 @@ export function formatBuyersLine(volumeAboveNowPct: number | null, lifetimeVolum
 }
 
 /** Plain-English track record of the dev's other launches (CoinGecko 24h volume), or null when there are none. */
-export function formatTrackRecord(other: { total: number; checked: number; dead: number } | null, scanCapped = false): string | null {
+export function formatTrackRecord(
+  other: { total: number; checked: number; dead: number; noData?: number } | null,
+  scanCapped = false,
+): string | null {
   if (!other || other.total === 0) return null;
   const { total, checked, dead } = other;
+  const noData = other.noData ?? 0;
   const launched = `Launched ${total}${scanCapped ? "+" : ""} other coin${total === 1 && !scanCapped ? "" : "s"}`;
-  if (checked === 0) return `${launched}, ${total === 1 ? "under a day old" : total === 2 && !scanCapped ? "both under a day old" : "all under a day old"}.`;
+  const noDataTail = noData > 0 ? ` ${noData} more ${noData === 1 ? "has" : "have"} no CoinGecko data.` : "";
+  if (checked === 0) {
+    if (noData > 0) return `${launched}.${noDataTail.replace(" more", "")}`;
+    return `${launched}, ${total === 1 ? "under a day old" : total === 2 && !scanCapped ? "both under a day old" : "all under a day old"}.`;
+  }
   const line = ` (under ${formatCurrency(CUT_THRESHOLDS.GHOST_VOL_24H_USD, "usd", { compact: true })} traded in 24h)`;
   let tail: string;
   if (checked === total && !scanCapped) {
@@ -393,5 +410,5 @@ export function formatTrackRecord(other: { total: number; checked: number; dead:
     const count = dead === 0 ? "none is" : dead === checked ? "all are" : `${dead} ${dead === 1 ? "is" : "are"}`;
     tail = `Of the latest ${checked} over a day old, ${count} dead${dead ? line : ""}`;
   }
-  return `${launched}. ${tail}.`;
+  return `${launched}. ${tail}.${noDataTail}`;
 }

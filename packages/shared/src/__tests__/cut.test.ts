@@ -53,7 +53,8 @@ describe("evaluateCutVerdict", () => {
     );
     expect(res.summary).not.toContain("est.");
     expect(res.reasons).toEqual([
-      "Cashed out $41.2K onchain (line: $500)",
+      // Dev-wide fees can't be pinned on this coin (launches unknown), so only its bag sales count.
+      "Cashed out $7.85K from this coin onchain (line: $500)",
       "Sold 100% of launch bag (line: 80%)",
       "Down 73% from daily peak (line: 70%)",
     ]);
@@ -156,7 +157,7 @@ describe("evaluateCutVerdict", () => {
     expect(res.summary).toContain("Dev cashed out 0 SOL");
   });
 
-  it("falls back to estimatedFeesUsd for the verdict only when exact scan is unavailable", () => {
+  it("never lets an estimate trigger Farmer when the onchain scan is unavailable", () => {
     const res = evaluateCutVerdict(base({
       estimatedFeesUsd: 12_000,
       claimedSol: null,
@@ -168,13 +169,22 @@ describe("evaluateCutVerdict", () => {
       devSoldPct: null,
       devCurrentHoldingPct: 0,
     }));
-    expect(res.verdict).toBe("farmer");
+    expect(res.verdict).not.toBe("farmer");
+  });
+
+  it("counts fee claims toward this coin only when it is the dev's only launch", () => {
+    const input = { claimedSol: 4, claimedUsd: 2_000, soldUsd: 0, devSoldPct: 0, priceDropFromPeakPct: -85 };
+    expect(evaluateCutVerdict(base({ ...input, launchedCoins: 1 })).verdict).toBe("farmer");
+    expect(evaluateCutVerdict(base({ ...input, launchedCoins: 1 })).reasons[0]).toBe("Cashed out $2K from this coin onchain (line: $500)");
+    expect(evaluateCutVerdict(base({ ...input, launchedCoins: 5 })).verdict).not.toBe("farmer");
+    expect(evaluateCutVerdict(base({ ...input, launchedCoins: 1, scanCapped: true })).verdict).not.toBe("farmer");
   });
 
   it("labels a coin Farmer when dev dumped >=80% and cashed out fees during a >=50% drawdown", () => {
     const res = evaluateCutVerdict(base({
       claimedSol: 4,
       claimedUsd: CUT_THRESHOLDS.FARMER_FEES_USD,
+      launchedCoins: 1,
       devSoldPct: CUT_THRESHOLDS.FARMER_SOLD_PCT,
       priceDropFromPeakPct: CUT_THRESHOLDS.FARMER_DUMP_AND_FEE_DROP_PCT,
     }));

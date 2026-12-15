@@ -222,8 +222,9 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
   expect(screen.getByText("Unclaimed in vaults")).toBeTruthy();
   expect(screen.getByText("Scan coverage")).toBeTruthy();
   expect(screen.getByText("Scanned last 1,000 txs (≥)")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Dev wallet" }).getAttribute("href")).toContain("solscan.io/account/");
-  expect(screen.getByRole("link", { name: "Claim tx" }).getAttribute("href")).toContain("solscan.io/tx/");
+  // Sample data never links made-up activity to a real wallet or a fake signature.
+  expect(screen.queryByRole("link", { name: "Dev wallet" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Claim tx" })).toBeNull();
   expect(screen.getByRole("link", { name: "Curve" }).getAttribute("href")).toContain("solscan.io/account/");
 
   // Pump.fun Builder (complete scan, no ≥) and Ghost verdicts render cleanly.
