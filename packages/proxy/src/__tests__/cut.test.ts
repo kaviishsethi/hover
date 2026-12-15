@@ -565,7 +565,7 @@ describe("/api/cut route", () => {
       graduated: true,
       creator: LIVE_CREATOR,
       verdict: "farmer",
-      verdictLabel: "Farmer",
+      verdictLabel: "Cashed out as it fell",
       vault: { claimCount: 1, exampleClaimSig: "claimSig1", scanCapped: false, scannedTxs: 4 },
       devBag: { currentHoldingPct: 0, launchBuyPct: 5, soldPct: 60, /* 30 of 50 sold on the market; 20 moved, not sold */ sellCount: 1, movedOutCount: 1 },
     });

@@ -211,8 +211,8 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
     target: { element: document.createElement("a"), kind: "address", query: FARMER_MINT },
   });
   await act(async () => {});
-  expect(screen.getByText("The Cut · pump.fun")).toBeTruthy();
-  expect(screen.getByText("Farmer")).toBeTruthy();
+  expect(screen.getByText("The Cut")).toBeTruthy();
+  expect(screen.getByText("Cashed out as it fell")).toBeTruthy();
   expect(screen.getByText(/Dev cashed out ≥ \$41\.18K/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Breakdown" }));
   expect(screen.getByText("Fee claims cashed out (dev-wide)")).toBeTruthy();
@@ -233,7 +233,7 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
     target: { element: document.createElement("a"), kind: "address", query: BUILDER_MINT },
   });
   await act(async () => {});
-  expect(screen.getByText("Builder")).toBeTruthy();
+  expect(screen.getByText("Dev still holding")).toBeTruthy();
   expect(screen.getByText(/Dev cashed out \$5\.97K in creator fees/)).toBeTruthy();
 
   rerender({
@@ -241,7 +241,7 @@ it("renders The Cut with a verdict chip, exact cashout summary, and breakdown fo
     target: { element: document.createElement("a"), kind: "address", query: GHOST_MINT },
   });
   await act(async () => {});
-  expect(screen.getByText("Ghost")).toBeTruthy();
+  expect(screen.getByText("Barely trading")).toBeTruthy();
 });
 
 it("copies a plain-text reply receipt from The Cut with live status feedback", async () => {
@@ -257,7 +257,7 @@ it("copies a plain-text reply receipt from The Cut with live status feedback", a
 
   const expectedCut = cutFixture(FARMER_MINT);
   expect(writeText).toHaveBeenCalledWith(
-    `$${farmerToken.token!.symbol.toUpperCase()}, The Cut: ${expectedCut.summary} → Farmer. ≈91% of all trading happened above today's price. Check: https://solscan.io/token/${FARMER_MINT}`,
+    `$${farmerToken.token!.symbol.toUpperCase()}, The Cut: ${expectedCut.summary} → Cashed out as it fell. ≈91% of all trading happened above today's price. Check: https://solscan.io/token/${FARMER_MINT}`,
   );
   expect(writeText.mock.calls[0][0]).toContain("Dev cashed out ≥ $41.18K");
   expect(writeText.mock.calls[0][0]).not.toContain("est.");

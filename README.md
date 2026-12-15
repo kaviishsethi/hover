@@ -4,13 +4,13 @@
 
 <h1 align="center">Hover — What the pump.fun dev cashed out, right on X</h1>
 
-<p align="center"><b>Hover a coin on X and see, from the chain, exactly what its dev cashed out while holders bled.</b></p>
+<p align="center"><b>Hover a coin on X and see what its dev cashed out, where buyers stand, and what happened to the dev's other coins.</b></p>
 
 <p align="center"><b><a href="https://proxy-production-1626b4c0.up.railway.app">Try it live, no install</a></b> · <a href="https://github.com/kaviishsethi/readout">Source</a></p>
 
 <p align="center">Chrome extension (Manifest V3) · CoinGecko API · Solana · Built for the Consumer Apps track of <i>Long Tail: a CoinGecko API Hackathon on Solana</i></p>
 
-<p align="center"><img src="docs/images/demo.gif" width="480" alt="Hover on live mainnet data: a pump.fun Farmer, a Builder, and a copycat $BONK warning"></p>
+<p align="center"><img src="docs/images/the-cut.png" width="720" alt="Hover on a live pump.fun coin: the dev cashed out $128.39K ($80.91K fees from their only launch + $47.48K selling this bag), the coin is down 75% from peak, labelled Cashed out as it fell, with the reasons and onchain breakdown open"></p>
 
 ---
 
@@ -18,11 +18,11 @@
 
 Since pump.fun added creator fees, deployers earn a cut of every trade, so a dev can farm fees and sell their bag while the chart bleeds. Token checkers answer "is this contract safe?". None of them answer the question CT actually asks under a shill: **"what did the dev walk away with?"** **Hover** answers it on x.com. Hover any `$CASHTAG` or Solana token address and one compact card shows:
 
-1. **The Cut (pump.fun coins):** Hover reads the creator wallet onchain and adds up the exact creator-fee claims (SOL and USDC) and the exact proceeds from selling this coin's bag, kept apart from tokens moved to other wallets. If the dev sent tokens to other wallets, Hover matches those wallets against CoinGecko's top sellers of the coin and shows what they sold next to the dev's own cashout, never added to it. One line, for example *"Dev cashed out $123.22K: $80.16K fees (all their coins) + $43.06K selling this bag · −73% from peak"*, then a one-word verdict. Under it, a **Buyers** line shows the other side from CoinGecko's daily candles, for example *"≈69% of all trading happened above today's price. Anyone who bought then and still holds is down."* A **Track record** line covers the dev's other launches, for example *"Launched 64+ other coins. Of the latest 30 over a day old, 28 are dead (under $1K traded in 24h)."* Open the breakdown to see *why*: each reason names the value and the line it crossed, with a link to an example claim transaction on Solscan.
-   - **Farmer**: down ≥70% from peak while the dev cashed out ≥$500 or sold ≥80% of their bag (or down ≥50% with both).
-   - **Builder**: still trading (≥$5k/24h), not down 80%, dev kept at least half their bag.
-   - **Ghost**: volume dried up (<$1k/24h).
-   - **Too early** (under 24h or no data) or **Mixed** (signals disagree). Hover says so rather than guess.
+1. **The Cut (pump.fun coins):** Hover reads the creator wallet onchain and adds up the exact creator-fee claims (SOL and USDC) and the exact proceeds from selling this coin's bag, kept apart from tokens moved to other wallets. If the dev sent tokens to other wallets, Hover matches those wallets against CoinGecko's top sellers of the coin and shows what they sold next to the dev's own cashout, never added to it. One line, for example *"Dev cashed out $128.39K: $80.91K fees (their only launch) + $47.48K selling this bag · −75% from peak"*, then a plain-English label. Under it, a **Buyers** line shows the other side from CoinGecko's daily candles, for example *"≈69% of all trading happened above today's price. Anyone who bought then and still holds is down."* A **Track record** line covers the dev's other launches, for example *"Launched 64+ other coins. Of the latest 30 over a day old, 28 are dead (under $1K traded in 24h)."* Open the breakdown to see *why*: each reason names the value and the line it crossed, with a link to an example claim transaction on Solscan.
+   - **Cashed out as it fell**: down ≥70% from peak while the dev cashed out ≥$500 from this coin or sold ≥80% of their bag on the market (or down ≥50% with both). Only evidence tied to this coin counts: its bag sales, plus fee claims only when it is the dev's only launch. Estimates, fees pooled across other coins, and other wallets' sales never trigger it.
+   - **Dev still holding**: still trading (≥$5k/24h), not down 80%, dev kept at least half their bag.
+   - **Barely trading**: volume dried up (<$1k/24h).
+   - **Too early** (under 24h or no data) or **Mixed signals** (signals disagree). Hover says so rather than guess.
 
    Thresholds live once in [`packages/shared/src/cut.ts`](packages/shared/src/cut.ts). **Copy reply** turns the line into a receipt you can paste under the shill. It ends with a link that opens that coin's card on the live demo, so anyone reading the reply can check it without installing anything.
 2. **Copycat warning on X:** catches ticker collisions and post-linked lookalikes before you buy. If a post writes `$BONK` alongside a fake contract address, Hover analyses the address in the post, flags *"This post links a copycat, not the main $BONK"*, and guards the Buy button.
@@ -91,15 +91,13 @@ Query parameters on the demo page (`/` or `packages/extension/sandbox-dist/index
 
 ## Screenshots
 
-**The Cut** on a pump.fun coin a caller is shilling: the dev's exact cashout, the verdict and why, and a one-click **Copy reply** receipt.
-
-![Hover The Cut card on live mainnet data: dev cashed out $123.22K ($80.16K creator fees + $43.06K selling this bag), −73% from peak, Farmer, with the onchain breakdown open](docs/images/the-cut.png)
+The top screenshot is **The Cut** on live mainnet data (Dec 15). It shows what the dev cashed out, the label and why, the Buyers line, and the breakdown.
 
 | Copycat warning (Lights Out) | Established token + Buy $10 (Light) |
 |---|---|
 | ![Hover copycat warning: the post links a different token with the same ticker](docs/images/dark-copycat.png) | ![Hover established BONK card with Buy $10](docs/images/light-bonk.png) |
 
-Screenshots use the sandbox's offline fixtures (sample data); switch it to **Live proxy** for real mainnet numbers.
+These two use the sandbox's offline sample data; switch it to **Live proxy** for real mainnet numbers.
 
 ---
 
@@ -221,11 +219,13 @@ npm run build       # shared → proxy → extension (packages/extension/dist)
 npm run build:sandbox --workspace=@app/extension
 ```
 
-| Package | What the tests cover |
-|---|---|
-| `packages/shared` | Address/cashtag parsers, formatters, token verdict engine, The Cut verdict engine |
-| `packages/proxy` | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, creator-history claim &amp; bag-sale parsing, cache &amp; coalescing |
-| `packages/extension` | X timeline detector, theme observer, hover card + The Cut UI, popup, wallet client |
+**212 tests**, all offline: CoinGecko, Helius and Solana RPC are mocked, so no API key or network is needed.
+
+| Package | Tests | What they cover |
+|---|---:|---|
+| `packages/shared` | 143 | Address/cashtag parsers, formatters, token verdict engine, The Cut verdict rules (what may and may not trigger each label), Buyers and Track record lines |
+| `packages/proxy` | 34 | Routes (`/api/lookup`, `/api/cut`, swaps, Blinks), PDA derivation vectors, BondingCurve &amp; FeeConfig decoding, creator-history claim, bag-sale and launch parsing, cache &amp; coalescing |
+| `packages/extension` | 35 | X timeline detector, theme observer, hover card + The Cut UI, popup, wallet client |
 
 ---
 

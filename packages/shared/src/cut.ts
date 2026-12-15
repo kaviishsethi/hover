@@ -32,11 +32,11 @@ export const CUT_THRESHOLDS = {
 } as const;
 
 export const CUT_VERDICT_LABELS: Record<CutVerdict, CutVerdictLabel> = {
-  farmer: "Farmer",
-  builder: "Builder",
-  ghost: "Ghost",
+  farmer: "Cashed out as it fell",
+  builder: "Dev still holding",
+  ghost: "Barely trading",
   "too-early": "Too early",
-  mixed: "Mixed",
+  mixed: "Mixed signals",
 };
 
 export const CUT_VERDICT_TONES: Record<CutVerdict, FactStatus> = {

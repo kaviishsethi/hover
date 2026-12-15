@@ -140,7 +140,7 @@ export interface SwapBuildResponse {
 }
 
 export type CutVerdict = "farmer" | "builder" | "ghost" | "too-early" | "mixed";
-export type CutVerdictLabel = "Farmer" | "Builder" | "Ghost" | "Too early" | "Mixed";
+export type CutVerdictLabel = "Cashed out as it fell" | "Dev still holding" | "Barely trading" | "Too early" | "Mixed signals";
 
 export interface CutData {
   /** True iff the Pump.fun bonding-curve PDA exists and is owned by the Pump program. */

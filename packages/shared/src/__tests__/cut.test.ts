@@ -46,7 +46,7 @@ describe("evaluateCutVerdict", () => {
       priceDropFromPeakPct: -73,
     }));
     expect(res.verdict).toBe("farmer");
-    expect(res.verdictLabel).toBe("Farmer");
+    expect(res.verdictLabel).toBe("Cashed out as it fell");
     expect(res.tone).toBe("danger");
     expect(res.summary).toBe(
       "Dev cashed out ≥ $41.2K: $33.35K fees (all their coins) + $7.85K selling this bag · −73% from peak",
@@ -204,7 +204,7 @@ describe("evaluateCutVerdict", () => {
       devCurrentHoldingPct: 4.2,
     }));
     expect(res.verdict).toBe("builder");
-    expect(res.verdictLabel).toBe("Builder");
+    expect(res.verdictLabel).toBe("Dev still holding");
     expect(res.tone).toBe("good");
     expect(res.summary).toContain("Dev cashed out $4.08K in creator fees (all their coins)");
     expect(res.summary).toContain("holds 4.2%");
@@ -243,7 +243,7 @@ describe("evaluateCutVerdict", () => {
       devSoldPct: 40,
     }));
     expect(res.verdict).toBe("ghost");
-    expect(res.verdictLabel).toBe("Ghost");
+    expect(res.verdictLabel).toBe("Barely trading");
     expect(res.tone).toBe("neutral");
   });
 
@@ -363,7 +363,7 @@ describe("formatCutReply", () => {
       verdictLabel: verdict.verdictLabel,
     });
     expect(reply).toBe(
-      `$CBUCKS, The Cut: ${verdict.summary} → Farmer. Check: https://solscan.io/token/${mint}`,
+      `$CBUCKS, The Cut: ${verdict.summary} → Cashed out as it fell. Check: https://solscan.io/token/${mint}`,
     );
     expect(reply).toContain("Dev cashed out ≥ $41.2K");
     expect(reply).not.toContain("est.");
@@ -374,10 +374,10 @@ describe("formatCutReply", () => {
       symbol: "pearl",
       mint,
       summary: "Dev cashed out 73.2 SOL ($4.08K) in creator fees (all their coins) · holds 4.2% · −59% from peak",
-      verdictLabel: "Builder",
+      verdictLabel: "Dev still holding",
     });
     expect(withSymbol.startsWith("$PEARL, The Cut: ")).toBe(true);
-    expect(withSymbol).toContain("→ Builder.");
+    expect(withSymbol).toContain("→ Dev still holding.");
 
     const withoutSymbol = formatCutReply({
       symbol: null,
@@ -392,19 +392,19 @@ describe("formatCutReply", () => {
 
   it("links the no-install receipt page instead of Solscan when one is available", () => {
     const reply = formatCutReply({
-      symbol: "RUGGY", mint: "M1nt", summary: "Dev cashed out $4.5K", verdictLabel: "Farmer",
+      symbol: "RUGGY", mint: "M1nt", summary: "Dev cashed out $4.5K", verdictLabel: "Cashed out as it fell",
       receiptUrl: "https://hover.example/?mint=M1nt",
     });
-    expect(reply).toBe("$RUGGY, The Cut: Dev cashed out $4.5K → Farmer. Receipt: https://hover.example/?mint=M1nt");
+    expect(reply).toBe("$RUGGY, The Cut: Dev cashed out $4.5K → Cashed out as it fell. Receipt: https://hover.example/?mint=M1nt");
   });
 
   it("adds the buyer line's first sentence before the link", () => {
     const reply = formatCutReply({
-      symbol: "RUGGY", mint: "M1nt", summary: "Dev cashed out $4.5K", verdictLabel: "Farmer",
+      symbol: "RUGGY", mint: "M1nt", summary: "Dev cashed out $4.5K", verdictLabel: "Cashed out as it fell",
       receiptUrl: "https://hover.example/?mint=M1nt",
       buyers: formatBuyersLine(91.6, 250_000),
     });
-    expect(reply).toBe("$RUGGY, The Cut: Dev cashed out $4.5K → Farmer. ≈92% of all trading happened above today's price. Receipt: https://hover.example/?mint=M1nt");
+    expect(reply).toBe("$RUGGY, The Cut: Dev cashed out $4.5K → Cashed out as it fell. ≈92% of all trading happened above today's price. Receipt: https://hover.example/?mint=M1nt");
   });
 
   it("handles blank summaries without dangling punctuation", () => {
@@ -412,9 +412,9 @@ describe("formatCutReply", () => {
       symbol: "TEST",
       mint,
       summary: "   ",
-      verdictLabel: "Mixed",
+      verdictLabel: "Mixed signals",
     });
-    expect(reply).toBe(`$TEST, The Cut: Mixed. Check: https://solscan.io/token/${mint}`);
+    expect(reply).toBe(`$TEST, The Cut: Mixed signals. Check: https://solscan.io/token/${mint}`);
   });
 });
 

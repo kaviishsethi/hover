@@ -91,7 +91,8 @@ export function HoverCardHost(props: HoverCardHostProps) {
           </>}
           {data && <>
             <h2 className="verdict-title"><span className="dot" />{data.verdictTitle}</h2>
-            <p className="verdict-subtitle">{data.verdictSubtitle}</p>
+            {/* On pump.fun coins The Cut is the answer; the generic verdict shrinks to one line. */}
+            {!leadsWithCut(data) && <p className="verdict-subtitle">{data.verdictSubtitle}</p>}
           </>}
         </header>
 
@@ -158,11 +159,14 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     return () => pinRef.current(false);
   }, [swapOpen]);
 
+  const cut = solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} proxyUrl={proxyUrl} />;
+  const cutFirst = data.verdict !== "copycat";
   return <>
     {token && <TokenRow data={data} />}
+    {cutFirst && cut}
     {data.kind === "ambiguous" && <AlternateList data={data} alternates={copycat.alternates.slice(0, 4)} onInspect={onInspectAddress} />}
     <CopycatStrip data={data} onInspect={onInspectAddress} />
-    {solanaToken && <TheCut mint={solanaToken} symbol={token?.symbol ?? null} currency={data.currency} services={services} proxyUrl={proxyUrl} />}
+    {!cutFirst && cut}
     {token && <Facts data={data} />}
     {solanaToken && token && (
       <div className="section action" ref={actionRef}>
@@ -174,6 +178,11 @@ function CardBody({ data, proxyUrl, services = extensionServices, onInspectAddre
     )}
     {data.kind === "non-solana" && <p className="section read-only">Not on Solana · View only</p>}
   </>;
+}
+
+/** Same layout hint The Cut's loading state uses: a pump.fun mint that isn't flagged as a copycat. */
+function leadsWithCut(data: TokenCardData): boolean {
+  return data.kind === "solana" && data.verdict !== "copycat" && (data.token?.address?.endsWith("pump") ?? false);
 }
 
 function TokenRow({ data }: { data: TokenCardData }) {
@@ -363,7 +372,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
     <div className="section">
       <div className="cut" data-tone={cut.tone}>
         <div className="cut-head">
-          <span className="cut-kicker">The Cut · pump.fun</span>
+          <span className="cut-kicker">The Cut</span>
           <span className="cut-verdict" data-tone={cut.tone}>
             <span className="dot" />{cut.verdictLabel}
           </span>
@@ -404,7 +413,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
           <div className="cut-details" id={cutId}>
             {cut.reasons.length > 0 && (
               <div className="cut-why">
-                <p className="cut-why-title">Why {cut.verdictLabel}</p>
+                <p className="cut-why-title">Why this label</p>
                 <ul>{cut.reasons.map(reason => <li key={reason} className="num">{reason}</li>)}</ul>
               </div>
             )}

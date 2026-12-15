@@ -390,6 +390,8 @@ button.chip { cursor: copy; }
 }
 .cut-verdict {
   display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 5px;
   padding: 2px 8px;
