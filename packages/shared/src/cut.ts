@@ -90,18 +90,21 @@ export interface CutReplyInput {
   verdictLabel: CutVerdictLabel;
   /** Public no-install receipt page for this coin; falls back to Solscan when absent. */
   receiptUrl?: string;
+  /** Buyer line shown under the summary on the card (formatBuyersLine). */
+  buyers?: string | null;
 }
 
 /**
  * Formats a concise plain-text receipt users can paste under a post on X.
  * Reuses the exact Cut summary string shown on the card so it never claims more than the card does.
  */
-export function formatCutReply({ symbol, mint, summary, verdictLabel, receiptUrl }: CutReplyInput): string {
+export function formatCutReply({ symbol, mint, summary, verdictLabel, receiptUrl, buyers }: CutReplyInput): string {
   const cleanSymbol = symbol?.trim().replace(/^\$/, "").toUpperCase();
   const prefix = cleanSymbol ? `$${cleanSymbol}, The Cut:` : "The Cut:";
   const body = summary.trim();
   const detail = body ? `${body} → ${verdictLabel}.` : `${verdictLabel}.`;
-  return `${prefix} ${detail} ${receiptUrl ? `Receipt: ${receiptUrl}` : `Check: https://solscan.io/token/${mint}`}`;
+  const buyerPart = buyers ? ` ${buyers.split(". ")[0].replace(/\.$/, "")}.` : "";
+  return `${prefix} ${detail}${buyerPart} ${receiptUrl ? `Receipt: ${receiptUrl}` : `Check: https://solscan.io/token/${mint}`}`;
 }
 
 function formatMoney(usd: number, currency: CurrencyCode, fxRate: number): string {
@@ -335,4 +338,31 @@ function finish(verdict: CutVerdict, input: CutVerdictInput, reasons: string[]):
     summary: buildSummary(input, verdict),
     reasons,
   };
+}
+
+/**
+ * Share of a coin's lifetime USD volume that traded above `priceUsd`, from daily OHLCV candles
+ * `[timestamp, open, high, low, close, volumeUsd]`. A day whose range straddles the price is split
+ * linearly between its low and high, so the result is approximate (shown with "≈").
+ */
+export function volumeAbovePricePct(candles: readonly (readonly number[])[], priceUsd: number | null): number | null {
+  if (priceUsd === null || !(priceUsd > 0)) return null;
+  let total = 0;
+  let above = 0;
+  for (const [, , high, low, close, volume] of candles) {
+    if (![high, low, close, volume].every(Number.isFinite) || volume <= 0 || high <= 0) continue;
+    total += volume;
+    if (low >= priceUsd) above += volume;
+    else if (high <= priceUsd) continue;
+    else above += high > low ? volume * ((high - priceUsd) / (high - low)) : close > priceUsd ? volume : 0;
+  }
+  return total > 0 ? (above / total) * 100 : null;
+}
+
+/** Plain-English buyer line for the card and the copied reply, or null when there is too little trading to say. */
+export function formatBuyersLine(volumeAboveNowPct: number | null, lifetimeVolumeUsd: number | null): string | null {
+  if (volumeAboveNowPct === null || lifetimeVolumeUsd === null || lifetimeVolumeUsd < CUT_THRESHOLDS.MIN_LIFETIME_VOLUME_USD) return null;
+  const pct = Math.round(volumeAboveNowPct);
+  if (pct >= 50) return `≈${pct}% of all trading happened above today's price. Anyone who bought then and still holds is down.`;
+  return `Only ≈${pct}% of all trading happened above today's price. Most trading happened below it, so those buyers are up if they still hold.`;
 }

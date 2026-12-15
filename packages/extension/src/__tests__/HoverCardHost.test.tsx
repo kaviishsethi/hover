@@ -256,7 +256,7 @@ it("copies a plain-text reply receipt from The Cut with live status feedback", a
 
   const expectedCut = cutFixture(FARMER_MINT);
   expect(writeText).toHaveBeenCalledWith(
-    `$${farmerToken.token!.symbol.toUpperCase()}, The Cut: ${expectedCut.summary} → Farmer. Check: https://solscan.io/token/${FARMER_MINT}`,
+    `$${farmerToken.token!.symbol.toUpperCase()}, The Cut: ${expectedCut.summary} → Farmer. ≈91% of all trading happened above today's price. Check: https://solscan.io/token/${FARMER_MINT}`,
   );
   expect(writeText.mock.calls[0][0]).toContain("Dev cashed out ≥ $41.18K");
   expect(writeText.mock.calls[0][0]).not.toContain("est.");

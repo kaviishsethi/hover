@@ -409,6 +409,18 @@ button.chip { cursor: copy; }
   line-height: 18px;
   text-wrap: pretty;
 }
+
+.cut-buyers {
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 16px;
+  text-wrap: pretty;
+}
+
+.cut-buyers-label {
+  font-weight: 700;
+}
 .cut-actions {
   display: flex;
   align-items: center;

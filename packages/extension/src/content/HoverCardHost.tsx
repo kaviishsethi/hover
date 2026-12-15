@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { COINGECKO_ATTRIBUTION, formatCurrency, formatCutReply, formatPercent, truncateAddress } from "@app/shared";
+import { COINGECKO_ATTRIBUTION, formatBuyersLine, formatCurrency, formatCutReply, formatPercent, truncateAddress } from "@app/shared";
 import type { AlternateToken, CutData, FactStatus, PlainFact, TokenCardData, VerdictKind } from "@app/shared";
 import { HoverMark } from "../shared/HoverMark";
 import type { HoverTarget } from "./detector";
@@ -356,6 +356,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
   const cutId = `hover-cut-${mint}`;
   const money = (usd: number | null) =>
     usd === null ? "—" : formatCurrency(usd * fxRate, cut.currency, { compact: true });
+  const buyers = formatBuyersLine(coin.volumeAboveNowPct, coin.lifetimeVolumeUsd);
 
   return (
     <div className="section">
@@ -367,6 +368,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
           </span>
         </div>
         <p className="cut-summary num">{cut.summary}</p>
+        {buyers && <p className="cut-buyers num"><span className="cut-buyers-label">Buyers</span> {buyers}</p>}
         <div className="cut-actions">
           <button
             type="button"
@@ -385,6 +387,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
               mint,
               summary: cut.summary,
               verdictLabel: cut.verdictLabel,
+              buyers,
               // Only a public (https) proxy can serve a receipt page other people can open.
               receiptUrl: proxyUrl.startsWith("https://") ? `${proxyUrl}/?mint=${encodeURIComponent(mint)}` : undefined,
             }))}
@@ -480,6 +483,7 @@ function TheCut({ mint, symbol, currency, services, proxyUrl }: {
               {" "}SOL is valued at CoinGecko's SOL price on the day of each cashout
               {cut.solPricing === "mixed" ? " (today's price where that history is unavailable)" : ""}.
               {devBag.linkedSoldUsd !== null ? " Wallets the dev sent tokens to are matched onchain; their sales come from CoinGecko's top 50 sellers of this coin." : ""}
+              {buyers ? " The buyer line uses CoinGecko daily candles from every pool; a day that crosses today's price is split evenly across its range." : ""}
               {" "}Per-coin fees are estimated from CoinGecko daily volume.
             </p>
             <p className="pill" data-tone="neutral"><span className="dot" />Solana RPC + CoinGecko</p>

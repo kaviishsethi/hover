@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CUT_THRESHOLDS, evaluateCutVerdict, formatCutReply } from "../cut.js";
+import { CUT_THRESHOLDS, evaluateCutVerdict, formatBuyersLine, formatCutReply, volumeAbovePricePct } from "../cut.js";
 import type { CutVerdictInput } from "../cut.js";
 
 const NOW = Date.parse("2026-12-15T00:00:00.000Z");
@@ -377,6 +377,15 @@ describe("formatCutReply", () => {
     expect(reply).toBe("$RUGGY, The Cut: Dev cashed out $4.5K → Farmer. Receipt: https://hover.example/?mint=M1nt");
   });
 
+  it("adds the buyer line's first sentence before the link", () => {
+    const reply = formatCutReply({
+      symbol: "RUGGY", mint: "M1nt", summary: "Dev cashed out $4.5K", verdictLabel: "Farmer",
+      receiptUrl: "https://hover.example/?mint=M1nt",
+      buyers: formatBuyersLine(91.6, 250_000),
+    });
+    expect(reply).toBe("$RUGGY, The Cut: Dev cashed out $4.5K → Farmer. ≈92% of all trading happened above today's price. Receipt: https://hover.example/?mint=M1nt");
+  });
+
   it("handles blank summaries without dangling punctuation", () => {
     const reply = formatCutReply({
       symbol: "TEST",
@@ -385,5 +394,32 @@ describe("formatCutReply", () => {
       verdictLabel: "Mixed",
     });
     expect(reply).toBe(`$TEST, The Cut: Mixed. Check: https://solscan.io/token/${mint}`);
+  });
+});
+
+describe("volumeAbovePricePct", () => {
+  // [timestamp, open, high, low, close, volumeUsd]
+  it("counts whole days above or below the price and splits a straddling day across its range", () => {
+    const candles = [
+      [1, 0, 10, 6, 8, 600],  // all above 5
+      [2, 0, 4, 2, 3, 300],   // all below 5
+      [3, 0, 7, 3, 5, 100],   // half of 3..7 is above 5
+    ];
+    expect(volumeAbovePricePct(candles, 5)).toBeCloseTo(65);
+  });
+
+  it("returns null without a price or volume and skips malformed candles", () => {
+    expect(volumeAbovePricePct([[1, 0, 2, 1, 1, 100]], null)).toBeNull();
+    expect(volumeAbovePricePct([], 1)).toBeNull();
+    expect(volumeAbovePricePct([[1, 0, Number.NaN, 1, 1, 100], [2, 0, 3, 2, 2, 50]], 1)).toBe(100);
+  });
+});
+
+describe("formatBuyersLine", () => {
+  it("says only what the volume shows, and stays silent on thin trading", () => {
+    expect(formatBuyersLine(91.6, 250_000)).toBe("≈92% of all trading happened above today's price. Anyone who bought then and still holds is down.");
+    expect(formatBuyersLine(34, 250_000)).toBe("Only ≈34% of all trading happened above today's price. Most trading happened below it, so those buyers are up if they still hold.");
+    expect(formatBuyersLine(90, 1_000)).toBeNull();
+    expect(formatBuyersLine(null, 250_000)).toBeNull();
   });
 });

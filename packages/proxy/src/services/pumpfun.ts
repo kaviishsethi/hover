@@ -1,4 +1,4 @@
-import { COINGECKO_ATTRIBUTION, evaluateCutVerdict } from "@app/shared";
+import { COINGECKO_ATTRIBUTION, evaluateCutVerdict, volumeAbovePricePct } from "@app/shared";
 import type { CurrencyCode, CutData } from "@app/shared";
 import { PublicKey } from "@solana/web3.js";
 import { Cache } from "../cache.js";
@@ -257,7 +257,7 @@ export class CutService {
           estimatedFeesUsd: null, effectiveFeeBps: null,
           lifetimeVolumeUsd: null, volume24hUsd: null,
           peakPriceUsd: null, currentPriceUsd: null,
-          priceDropFromPeakPct: null, ageHours: null,
+          priceDropFromPeakPct: null, volumeAboveNowPct: null, ageHours: null,
         },
         devBag: {
           currentHoldingPct: null, launchBuyPct: null, soldPct: null,
@@ -444,6 +444,8 @@ export class CutService {
       ? Math.min(0, ((currentPriceUsd - peakPriceUsd) / peakPriceUsd) * 100)
       : null;
 
+    const volumeAboveNowPct = volumeAbovePricePct(allCandles, currentPriceUsd);
+
     const poolTimes = pools.map(p => Date.parse(p.attributes.pool_created_at ?? "")).filter(Number.isFinite);
     const oldestPoolMs = poolTimes.length ? Math.min(...poolTimes) : null;
     const oldestKnownMs = oldestPoolMs ?? (oldestCandleSec !== null ? oldestCandleSec * 1000 : null);
@@ -552,6 +554,7 @@ export class CutService {
         peakPriceUsd,
         currentPriceUsd,
         priceDropFromPeakPct,
+        volumeAboveNowPct,
         ageHours,
       },
       devBag: {

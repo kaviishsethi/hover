@@ -186,6 +186,8 @@ export interface CutData {
     peakPriceUsd: number | null;
     currentPriceUsd: number | null;
     priceDropFromPeakPct: number | null;
+    /** Share of lifetime volume (CoinGecko daily OHLCV) that traded above today's price. Approximate. */
+    volumeAboveNowPct: number | null;
     ageHours: number | null;
   };
   /** Creator's token bag for this mint (exact balances, direct sale proceeds, and wallet transfers out). */

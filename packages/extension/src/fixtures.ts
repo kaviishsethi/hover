@@ -226,6 +226,7 @@ function makeCutFixture(
     movedOutPct: number;
     movedOutCount: number;
     linked?: { address: string; soldUsd: number }[];
+    volumeAboveNowPct?: number;
   },
 ): CutData {
   const linked = opts.linked ?? [];
@@ -299,6 +300,7 @@ function makeCutFixture(
       peakPriceUsd: opts.peakPriceUsd,
       currentPriceUsd: opts.currentPriceUsd,
       priceDropFromPeakPct,
+      volumeAboveNowPct: opts.volumeAboveNowPct ?? null,
       ageHours: opts.ageHours,
     },
     devBag: {
@@ -352,10 +354,12 @@ export const farmerCutFixture = makeCutFixture(FARMER_MINT, "FcSCwPNo9jEi6T2hpJy
   movedOutPct: 1.9,
   movedOutCount: 2,
   linked: [{ address: "6QVkV5EuQ3pVyjfENc2tUqR3jT5HsBHEjqSLUoEjAHa4", soldUsd: 18_400 }],
+  volumeAboveNowPct: 91,
 });
 
 export const builderCutFixture = makeCutFixture(BUILDER_MINT, "24JJ7NUiiVa7CWhZmrgeM5HnskdL2zaMzrVzrmoa1KyA", {
   graduated: true,
+  volumeAboveNowPct: 34,
   ageHours: 456,
   estimatedFeesUsd: 6_800,
   effectiveFeeBps: 40,
@@ -454,7 +458,7 @@ export function cutFixture(mint: string): CutData {
     },
     coin: {
       estimatedFeesUsd: null, effectiveFeeBps: null, lifetimeVolumeUsd: null, volume24hUsd: null,
-      peakPriceUsd: null, currentPriceUsd: null, priceDropFromPeakPct: null, ageHours: null,
+      peakPriceUsd: null, currentPriceUsd: null, priceDropFromPeakPct: null, volumeAboveNowPct: null, ageHours: null,
     },
     devBag: {
       currentHoldingPct: null, launchBuyPct: null, soldPct: null,
