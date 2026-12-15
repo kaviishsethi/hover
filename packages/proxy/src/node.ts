@@ -18,9 +18,13 @@ const runtimeConfig = (): RuntimeConfig => ({
 const app = createApp<{ Bindings: HttpBindings }>(
   runtimeConfig,
   env => {
-    const forwarded = env?.incoming?.headers["x-forwarded-for"];
-    const first = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0]?.trim();
-    return first || env?.incoming?.socket.remoteAddress || "local";
+    // Rate-limit key: the edge-set X-Real-IP, else the rightmost X-Forwarded-For hop (the one our edge appended).
+    // The leftmost hop is client-controlled, so trusting it would let anyone bypass the limit.
+    const headers = env?.incoming?.headers;
+    const realIp = headers?.["x-real-ip"];
+    const forwarded = headers?.["x-forwarded-for"];
+    const hops = (Array.isArray(forwarded) ? forwarded.join(",") : forwarded ?? "").split(",").map(h => h.trim()).filter(Boolean);
+    return (Array.isArray(realIp) ? realIp[0] : realIp) || hops.at(-1) || env?.incoming?.socket.remoteAddress || "local";
   },
 );
 
