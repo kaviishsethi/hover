@@ -37,11 +37,11 @@ Every card, the popup, and every Blink shows **"Data by CoinGecko API"**.
 
 **The Cut** on a pump.fun coin a caller is shilling: what the dev earned, whether they sold, and the verdict.
 
-![Hover The Cut card: dev earned ~$41.2K est. in fees, sold 100% of their bag, price −93% from peak, Farmer](screenshots/the-cut.png)
+![Hover The Cut card: dev earned ~$41.2K est. in fees, sold 100% of their bag, price −93% from peak, Farmer](docs/images/the-cut.png)
 
 | Copycat warning (Lights Out) | Established token + Buy $10 (Light) |
 |---|---|
-| ![Hover copycat warning: the post links a different token with the same ticker](screenshots/dark-copycat.png) | ![Hover established BONK card with Buy $10](screenshots/light-bonk.png) |
+| ![Hover copycat warning: the post links a different token with the same ticker](docs/images/dark-copycat.png) | ![Hover established BONK card with Buy $10](docs/images/light-bonk.png) |
 
 Screenshots use the sandbox's offline fixtures (sample data); switch it to **Live proxy** for real mainnet numbers.
 
@@ -223,7 +223,7 @@ packages/
   proxy/       Hono server: CoinGecko, Solana RPC, Pump.fun CutService, Jupiter, Blinks
   extension/   MV3 extension: content script, MAIN-world wallet bridge, popup, sandbox
 brand/         logo.svg and toolbar icons
-screenshots/   UI screenshots: The Cut, copycat warning, established token
+docs/images/       README screenshots: The Cut, copycat warning, established token
 docs/VISION.md product goals and settled decisions
 ```
 
